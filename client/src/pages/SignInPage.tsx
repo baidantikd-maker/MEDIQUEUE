@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useQueue } from '../context/QueueContext';
 import { Role } from '../types/queue';
 import { createDoctorApplication, getDoctorApplications, verifyDoctorPassword } from '../data/doctorApplications';
+import { IndiaLocationFields } from '../components/IndiaLocationFields';
 import {
   Activity,
   ArrowRight,
@@ -37,6 +38,8 @@ export const SignInPage: React.FC = () => {
   const [hospitalName, setHospitalName] = useState('');
   const [clinicName, setClinicName] = useState('');
   const [registrationNumber, setRegistrationNumber] = useState('');
+  const [locationState, setLocationState] = useState('');
+  const [locationCity, setLocationCity] = useState('');
 
   useEffect(() => {
     setMode(navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in');
@@ -86,6 +89,10 @@ export const SignInPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!locationState || !locationCity) {
+      showToast('Choose your location', 'Select a state and city from the suggestions before continuing.', 'warning');
+      return;
+    }
     if (mode === 'sign-up' && role === 'DOCTOR' && !practiceType) {
       showToast(
         'Practise selection required',
@@ -96,6 +103,7 @@ export const SignInPage: React.FC = () => {
     }
     if (mode === 'sign-up') {
       if (role === 'PATIENT') {
+        try { localStorage.setItem('mediqueue_patient_location_v1', JSON.stringify({ state: locationState, city: locationCity })); } catch { /* Keep the current sign-in flow if storage is unavailable. */ }
         setAuthStage('signed-in');
         setRole('PATIENT');
         showToast('Account created', 'You can now find doctors and reserve a slot.', 'success');
@@ -106,6 +114,8 @@ export const SignInPage: React.FC = () => {
         fullName: fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),
+        state: locationState,
+        city: locationCity,
         registrationNumber: registrationNumber.trim(),
         practiceType: practiceType!,
         hospitalName: hospitalName.trim(),
@@ -134,6 +144,9 @@ export const SignInPage: React.FC = () => {
         showToast('Sign-in failed', 'Check your email and password, then try again.', 'warning');
         return;
       }
+    }
+    if (role === 'PATIENT') {
+      try { localStorage.setItem('mediqueue_patient_location_v1', JSON.stringify({ state: locationState, city: locationCity })); } catch { /* Keep the current sign-in flow if storage is unavailable. */ }
     }
     setAuthStage('signed-in');
     setRole(role);
@@ -266,6 +279,7 @@ export const SignInPage: React.FC = () => {
           </div>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <IndiaLocationFields state={locationState} city={locationCity} onChange={(nextState, nextCity) => { setLocationState(nextState); setLocationCity(nextCity); }} />
             {mode === 'sign-up' && (
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">

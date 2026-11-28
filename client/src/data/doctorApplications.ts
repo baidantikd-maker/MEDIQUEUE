@@ -6,6 +6,8 @@ export interface DoctorApplication {
   fullName: string;
   email: string;
   phone: string;
+  state: string;
+  city: string;
   registrationNumber: string;
   passwordDigest: string;
   practiceType: PracticeType;
@@ -19,6 +21,8 @@ export interface DoctorApplication {
 export interface LocalAdminAccount {
   fullName: string;
   email: string;
+  state: string;
+  city: string;
   passwordDigest: string;
 }
 
@@ -75,23 +79,24 @@ async function digestPassword(password: string) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function createLocalAdmin(fullName: string, email: string, password: string) {
+export async function createLocalAdmin(fullName: string, email: string, password: string, state: string, city: string) {
   const admins = readList<LocalAdminAccount>(ADMINS_KEY);
   if (admins.some((admin) => admin.email.toLowerCase() === email.toLowerCase())) {
     return { ok: false, message: 'An admin account already uses this email.' };
   }
-  admins.push({ fullName, email, passwordDigest: await digestPassword(password) });
+  admins.push({ fullName, email, state, city, passwordDigest: await digestPassword(password) });
   localStorage.setItem(ADMINS_KEY, JSON.stringify(admins));
   localStorage.setItem(ADMIN_SESSION_KEY, email);
   return { ok: true, message: 'Admin account created.' };
 }
 
-export async function signInLocalAdmin(email: string, password: string) {
-  const admin = readList<LocalAdminAccount>(ADMINS_KEY)
-    .find((item) => item.email.toLowerCase() === email.toLowerCase());
+export async function signInLocalAdmin(email: string, password: string, state: string, city: string) {
+  const admins = readList<LocalAdminAccount>(ADMINS_KEY);
+  const admin = admins.find((item) => item.email.toLowerCase() === email.toLowerCase());
   if (!admin || admin.passwordDigest !== await digestPassword(password)) {
     return { ok: false, message: 'Email or password is incorrect.' };
   }
+  localStorage.setItem(ADMINS_KEY, JSON.stringify(admins.map((item) => item.email.toLowerCase() === email.toLowerCase() ? { ...item, state, city } : item)));
   localStorage.setItem(ADMIN_SESSION_KEY, admin.email);
   return { ok: true, message: 'Signed in.' };
 }
