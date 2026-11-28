@@ -20,15 +20,19 @@ assertAuthConfiguration();
 const app = express();
 const httpServer = createServer(app);
 const allowedOrigins = new Set(
-  (process.env.CORS_ORIGINS ?? '')
+const defaultOrigins = ['https://mediqueue-one-phi.vercel.app', 'http://localhost:5173'];
+const allowedOrigins = new Set([
+  ...defaultOrigins,
+  ...(process.env.CORS_ORIGINS ?? '')
     .split(',')
     .map((origin) => origin.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, ''))
     .filter(Boolean)
-);
+]);
+const vercelPreview = /^https:\/\/mediqueue[a-z0-9-]*\.vercel\.app$/;
 console.log('CORS allowed origins:', [...allowedOrigins]);
 const corsOptions: CorsOptions = {
   origin(origin, callback) {
-    callback(null, !origin || allowedOrigins.has(origin));
+    callback(null, !origin || allowedOrigins.has(origin) || vercelPreview.test(origin));
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 };
