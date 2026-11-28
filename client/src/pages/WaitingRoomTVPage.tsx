@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQueue } from '../context/QueueContext';
-import { Activity, Clock, Users, ArrowLeft, Volume2, ShieldCheck, Tv } from 'lucide-react';
+import { Activity, ArrowLeft, Volume2 } from 'lucide-react';
 
 export const WaitingRoomTVPage: React.FC = () => {
   const { doctors, queueEntries, navigateTo, playChime } = useQueue();
@@ -39,7 +39,7 @@ export const WaitingRoomTVPage: React.FC = () => {
               MediQueue <span className="text-emerald-400 font-light">· Live Waiting Room Display</span>
             </h1>
             <p className="text-xs text-slate-400 font-medium">
-              CareWell Super Specialty Clinic · All Consultation Rooms
+              {doctors.length} consultation rooms
             </p>
           </div>
         </div>
@@ -59,8 +59,8 @@ export const WaitingRoomTVPage: React.FC = () => {
               {currentTime}
             </span>
             <span className="text-xs uppercase font-extrabold tracking-widest text-slate-400 flex items-center justify-end gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-              Real-time Queue Synced
+              <span className={`h-2 w-2 rounded-full ${queueEntries.length > 0 ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+              {queueEntries.length > 0 ? 'Queue activity available' : 'No queue activity'}
             </span>
           </div>
         </div>
@@ -68,7 +68,7 @@ export const WaitingRoomTVPage: React.FC = () => {
 
       {/* Main Boards Grid (Room-by-Room Display) */}
       <main className="my-8 grid grid-cols-1 md:grid-cols-2 gap-8">
-        {doctors.slice(0, 2).map((doc) => {
+        {doctors.map((doc) => {
           const docEntries = queueEntries.filter(e => e.doctorId === doc.id);
           const currentServing = docEntries.find(e => e.status === 'IN_PROGRESS' || e.status === 'CALLED');
           const waitingEntries = docEntries.filter(e => e.status === 'WAITING').slice(0, 4);
@@ -102,11 +102,11 @@ export const WaitingRoomTVPage: React.FC = () => {
                 </span>
 
                 <div className="text-6xl sm:text-7xl font-black font-mono text-white tracking-tight drop-shadow-lg">
-                  {currentServing ? currentServing.token : 'Room Ready'}
+                  {currentServing ? currentServing.token : '—'}
                 </div>
 
                 <p className="text-sm text-slate-300 font-semibold mt-2">
-                  {currentServing ? currentServing.patientName : 'Next token will be called shortly'}
+                  {currentServing ? currentServing.patientName : 'No active consultation'}
                 </p>
               </div>
 
@@ -137,6 +137,13 @@ export const WaitingRoomTVPage: React.FC = () => {
             </div>
           );
         })}
+        {doctors.length === 0 && (
+          <div className="col-span-full rounded-3xl border border-dashed border-slate-700 px-6 py-16 text-center">
+            <Activity className="mx-auto mb-3 h-10 w-10 text-slate-500" />
+            <h2 className="text-xl font-bold text-white">No doctor rooms configured</h2>
+            <p className="mt-2 text-sm text-slate-400">Rooms and queue activity will appear here when clinics add doctor profiles.</p>
+          </div>
+        )}
       </main>
 
       {/* TV Footer Ticker */}

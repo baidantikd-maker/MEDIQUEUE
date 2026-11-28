@@ -25,7 +25,8 @@ export const MyTokensPage: React.FC = () => {
       {userTokens.length > 0 ? (
         <div className="space-y-6">
           {userTokens.map((entry) => {
-            const doc = doctors.find(d => d.id === entry.doctorId) || doctors[0];
+            const doc = doctors.find(d => d.id === entry.doctorId);
+            if (!doc) return null;
             return (
               <div key={entry.id} className="space-y-4">
                 <DigitalTokenCard

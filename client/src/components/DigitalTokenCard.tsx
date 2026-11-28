@@ -1,6 +1,6 @@
 import React from 'react';
 import { QueueEntry, Doctor } from '../types/queue';
-import { Ticket, Calendar, Clock, MapPin, CheckCircle, Share2, Download, QrCode } from 'lucide-react';
+import { Ticket, Calendar, Clock, MapPin, CheckCircle, Share2, Download } from 'lucide-react';
 
 interface DigitalTokenCardProps {
   entry: QueueEntry;
@@ -23,13 +23,15 @@ export const DigitalTokenCard: React.FC<DigitalTokenCardProps> = ({ entry, docto
             <span className="px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold text-[11px] tracking-wider uppercase">
               {entry.entryType === 'WALK_IN' ? 'Walk-in Token' : 'Digital Token'}
             </span>
-            <span className="text-slate-400 text-xs">·</span>
-            <span className="text-slate-400 text-xs font-mono">{entry.joinedAt}</span>
+            {entry.joinedAt && <>
+              <span className="text-slate-400 text-xs">·</span>
+              <span className="text-slate-400 text-xs font-mono">{entry.joinedAt}</span>
+            </>}
           </div>
           
           <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-semibold">
             <CheckCircle className="w-3.5 h-3.5" />
-            <span>Verified Booking</span>
+            <span>Booking</span>
           </div>
         </div>
 
@@ -93,7 +95,6 @@ export const DigitalTokenCard: React.FC<DigitalTokenCardProps> = ({ entry, docto
           <div className="p-2.5 rounded-xl bg-slate-800/40 border border-slate-700/40">
             <span className="text-slate-400 block text-[10px] uppercase font-semibold">Appointment Slot</span>
             <span className="font-bold text-emerald-400 text-sm block mt-0.5">{entry.slotTime}</span>
-            <span className="text-slate-400 text-[11px]">Today</span>
           </div>
         </div>
 
@@ -117,18 +118,7 @@ export const DigitalTokenCard: React.FC<DigitalTokenCardProps> = ({ entry, docto
           </div>
         </div>
 
-        {/* QR Code / Barcode Simulation */}
-        <div className="pt-2 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-slate-400 text-xs">
-            <div className="p-1.5 bg-white rounded-lg text-slate-900">
-              <QrCode className="w-8 h-8" />
-            </div>
-            <div>
-              <span className="text-[10px] block font-mono">SCAN AT CLINIC ENTRY</span>
-              <span className="text-[11px] text-slate-300 font-mono">MEDIQ-{entry.token}-2026</span>
-            </div>
-          </div>
-
+        <div className="pt-2 flex items-center justify-end">
           <div className="flex gap-2">
             <button
               onClick={() => {

@@ -29,33 +29,38 @@ export const BookingFlowPage: React.FC = () => {
   } = useQueue();
 
   const [step, setStep] = useState<number>(1);
+  const selectedDoctorId = selectedDoctor?.id ?? '';
   const [selectedSlotId, setSelectedSlotId] = useState<string>(
-    () => slots.find(s => s.doctorId === selectedDoctor.id && s.status !== 'FULL')?.id ?? ''
+    () => slots.find(s => s.doctorId === selectedDoctorId && s.status !== 'FULL')?.id ?? ''
   );
 
   React.useEffect(() => {
+    if (!selectedDoctorId) return;
     const isStillAvailable = slots.some(
-      s => s.id === selectedSlotId && s.doctorId === selectedDoctor.id && s.status !== 'FULL'
+      s => s.id === selectedSlotId && s.doctorId === selectedDoctorId && s.status !== 'FULL'
     );
     if (!isStillAvailable) {
-      setSelectedSlotId(slots.find(s => s.doctorId === selectedDoctor.id && s.status !== 'FULL')?.id ?? '');
+      setSelectedSlotId(slots.find(s => s.doctorId === selectedDoctorId && s.status !== 'FULL')?.id ?? '');
     }
-  }, [selectedSlotId, selectedDoctor.id, slots]);
+  }, [selectedSlotId, selectedDoctorId, slots]);
   
   // Patient form
-  const [patientName, setPatientName] = useState<string>('Subhasish Sen');
-  const [patientPhone, setPatientPhone] = useState<string>('+91 98310 55667');
-  const [patientAge, setPatientAge] = useState<number>(46);
-  const [patientGender, setPatientGender] = useState<'Male' | 'Female' | 'Other'>('Male');
-  const [reason, setReason] = useState<string>('Hypertension & routine medication review');
+  const [patientName, setPatientName] = useState<string>('');
+  const [patientPhone, setPatientPhone] = useState<string>('');
+  const [patientAge, setPatientAge] = useState<number | ''>('');
+  const [patientGender, setPatientGender] = useState<'Male' | 'Female' | 'Other' | ''>('');
+  const [reason, setReason] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [bookingConfirmed, setBookingConfirmed] = useState<boolean>(false);
   const [confirmedEntry, setConfirmedEntry] = useState<any>(null);
 
-  const availableSlotsForDoc = slots.filter(s => s.doctorId === selectedDoctor.id);
+  const availableSlotsForDoc = selectedDoctor
+    ? slots.filter(s => s.doctorId === selectedDoctor.id)
+    : [];
 
   const handleConfirmBooking = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedDoctor || !selectedSlotId) return;
     setIsSubmitting(true);
 
     try {
@@ -64,8 +69,8 @@ export const BookingFlowPage: React.FC = () => {
         slotId: selectedSlotId,
         patientName,
         patientPhone,
-        patientAge,
-        patientGender,
+        patientAge: patientAge === '' ? undefined : patientAge,
+        patientGender: patientGender === '' ? undefined : patientGender,
         reason
       });
 
@@ -85,6 +90,32 @@ export const BookingFlowPage: React.FC = () => {
       setIsSubmitting(false);
     }
   };
+
+  if (!selectedDoctor) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
+        <Calendar className="mb-4 h-10 w-10 text-slate-400" />
+        <h1 className="text-2xl font-bold text-slate-900">No doctor selected</h1>
+        <p className="mt-2 text-sm text-slate-600">Doctor profiles will appear here when clinics publish them.</p>
+        <button onClick={() => navigateTo('doctors')} className="mt-6 rounded-xl bg-burgundy-600 px-5 py-3 text-sm font-bold text-white">
+          Browse doctors
+        </button>
+      </div>
+    );
+  }
+
+  if (availableSlotsForDoc.length === 0 && !bookingConfirmed) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
+        <Calendar className="mb-4 h-10 w-10 text-slate-400" />
+        <h1 className="text-2xl font-bold text-slate-900">No appointment times available</h1>
+        <p className="mt-2 text-sm text-slate-600">This doctor hasn’t published any available slots yet.</p>
+        <button onClick={() => navigateTo('doctors')} className="mt-6 rounded-xl bg-burgundy-600 px-5 py-3 text-sm font-bold text-white">
+          Browse doctors
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 min-h-screen">
@@ -260,7 +291,7 @@ export const BookingFlowPage: React.FC = () => {
                       required
                       value={patientName}
                       onChange={(e) => setPatientName(e.target.value)}
-                      placeholder="e.g. Subhasish Sen"
+                      placeholder="Your full name"
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium"
                     />
                   </div>
@@ -277,7 +308,7 @@ export const BookingFlowPage: React.FC = () => {
                       required
                       value={patientPhone}
                       onChange={(e) => setPatientPhone(e.target.value)}
-                      placeholder="+91 98310 55667"
+                      placeholder="Phone number"
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
                     />
                   </div>
@@ -291,7 +322,7 @@ export const BookingFlowPage: React.FC = () => {
                     <input
                       type="number"
                       value={patientAge}
-                      onChange={(e) => setPatientAge(parseInt(e.target.value, 10))}
+                      onChange={(e) => setPatientAge(e.target.value ? parseInt(e.target.value, 10) : '')}
                       placeholder="Age"
                       className="w-24 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium"
                     />
@@ -326,7 +357,7 @@ export const BookingFlowPage: React.FC = () => {
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
                 <div className="font-bold text-sm text-emerald-900">Appointment Summary</div>
                 <p>Doctor: <span className="font-semibold">{selectedDoctor.name} ({selectedDoctor.specialization})</span></p>
-                <p>Room: <span className="font-semibold">{selectedDoctor.roomNumber}</span> · CareWell Super Specialty Clinic</p>
+                <p>Room: <span className="font-semibold">{selectedDoctor.roomNumber}</span> · {selectedDoctor.clinic}</p>
                 <p>Average wait dynamically calculated in real time upon arrival.</p>
               </div>
 

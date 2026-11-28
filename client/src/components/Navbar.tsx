@@ -8,6 +8,7 @@ import {
   Ticket,
   UserCheck,
   Users,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
@@ -19,6 +20,7 @@ export const Navbar: React.FC = () => {
     goToDoctors,
     role,
     authStage,
+    signOut,
   } = useQueue();
 
   const hasBookedPatientToken =
@@ -26,6 +28,10 @@ export const Navbar: React.FC = () => {
     authStage === 'signed-in' &&
     Boolean(userBookedToken) &&
     userActiveEntry?.token === userBookedToken;
+  const isSignedIn = authStage === 'signed-in';
+  const canSeePatientLinks = !isSignedIn || role === 'PATIENT';
+  const canSeeDoctorLinks = !isSignedIn || role === 'DOCTOR';
+  const canSeeAdminLink = !isSignedIn || role === 'ADMIN';
 
   const navLinks: { id: PageId; label: string; icon: React.ReactNode; badge?: string }[] = [
     { id: 'home', label: 'Home', icon: <Home className="h-4 w-4" /> },
@@ -39,12 +45,33 @@ export const Navbar: React.FC = () => {
     { id: 'my-tokens', label: 'My Tokens', icon: <Ticket className="h-4 w-4" /> },
     { id: 'doctor-dashboard', label: 'Doctor Room', icon: <UserCheck className="h-4 w-4" /> },
     { id: 'receptionist', label: 'Reception Hub', icon: <Users className="h-4 w-4" /> },
+    { id: 'admin', label: 'Admin Portal', icon: <ShieldCheck className="h-4 w-4" /> },
   ];
+
+  const quickLinks = isSignedIn
+    ? navLinks.filter((item) => role === 'PATIENT'
+      ? ['home', 'doctors', 'live-queue', 'my-tokens'].includes(item.id)
+      : role === 'DOCTOR'
+        ? ['home', 'doctor-dashboard', 'receptionist'].includes(item.id)
+        : ['home', 'admin'].includes(item.id))
+    : navLinks.slice(0, 5);
 
   const handleMenuNavigation = (href?: string) => {
     if (!href) return;
 
+    if (href === 'sign-out') {
+      signOut();
+      return;
+    }
+
     const page = href.replace(/^#/, '') as PageId;
+    if (page === 'sign-in') {
+      navigateTo('sign-in', {
+        mode: 'sign-in',
+        role: role === 'DOCTOR' ? 'DOCTOR' : 'PATIENT',
+      });
+      return;
+    }
     if (page === 'doctors') {
       goToDoctors();
       return;
@@ -63,7 +90,7 @@ export const Navbar: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 shadow-xs backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between gap-3">
             <button
               type="button"
@@ -87,7 +114,7 @@ export const Navbar: React.FC = () => {
               </span>
             </button>
 
-            <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-3">
+            <div className="ml-auto flex min-w-0 items-center justify-end gap-2 sm:gap-3">
               {hasBookedPatientToken && userActiveEntry && (
                 <button
                   type="button"
@@ -120,24 +147,24 @@ export const Navbar: React.FC = () => {
                   toggleIconColor="#F4EFE6"
                   cTALabel="Book Slot"
                   cTALink="booking"
-                  group1Title="Patient"
-                  group2Title="Team"
+                  group1Title={role === 'DOCTOR' ? 'Doctor' : role === 'ADMIN' ? 'Admin' : 'Patient'}
+                  group2Title={authStage === 'signed-in' ? 'Account' : 'Team & Admin'}
                   link1Label="Home"
                   link1URL="home"
-                  link2Label="Find Doctors"
-                  link2URL="doctors"
-                  link3Label="Live Queue"
-                  link3URL="live-queue"
-                  link4Label="My Tokens"
-                  link4URL="my-tokens"
-                  link5Label="Sign In"
-                  link5URL="sign-in"
-                  link6Label="Doctor Room"
-                  link6URL="doctor-dashboard"
-                  link7Label="Reception Hub"
-                  link7URL="receptionist"
-                  link8Label=""
-                  link8URL=""
+                  link2Label={canSeePatientLinks ? 'Find Doctors' : ''}
+                  link2URL={canSeePatientLinks ? 'doctors' : ''}
+                  link3Label={canSeePatientLinks ? 'Live Queue' : ''}
+                  link3URL={canSeePatientLinks ? 'live-queue' : ''}
+                  link4Label={canSeePatientLinks ? 'My Tokens' : ''}
+                  link4URL={canSeePatientLinks ? 'my-tokens' : ''}
+                  link5Label={authStage === 'signed-in' ? 'Sign Out' : 'Sign In'}
+                  link5URL={authStage === 'signed-in' ? 'sign-out' : 'sign-in'}
+                  link6Label={canSeeDoctorLinks ? 'Doctor Room' : ''}
+                  link6URL={canSeeDoctorLinks ? 'doctor-dashboard' : ''}
+                  link7Label={canSeeDoctorLinks ? 'Reception Hub' : ''}
+                  link7URL={canSeeDoctorLinks ? 'receptionist' : ''}
+                  link8Label={canSeeAdminLink ? 'Admin Portal' : ''}
+                  link8URL={canSeeAdminLink ? 'admin' : ''}
                   onLinkClick={(href) => handleMenuNavigation(href)}
                 />
               </div>
@@ -160,24 +187,24 @@ export const Navbar: React.FC = () => {
                   toggleIconColor="#F4EFE6"
                   cTALabel="Book Slot"
                   cTALink="booking"
-                  group1Title="Patient"
-                  group2Title="Team"
+                  group1Title={role === 'DOCTOR' ? 'Doctor' : role === 'ADMIN' ? 'Admin' : 'Patient'}
+                  group2Title={authStage === 'signed-in' ? 'Account' : 'Team & Admin'}
                   link1Label="Home"
                   link1URL="home"
-                  link2Label="Find Doctors"
-                  link2URL="doctors"
-                  link3Label="Live Queue"
-                  link3URL="live-queue"
-                  link4Label="My Tokens"
-                  link4URL="my-tokens"
-                  link5Label="Sign In"
-                  link5URL="sign-in"
-                  link6Label="Doctor Room"
-                  link6URL="doctor-dashboard"
-                  link7Label="Reception Hub"
-                  link7URL="receptionist"
-                  link8Label=""
-                  link8URL=""
+                  link2Label={canSeePatientLinks ? 'Find Doctors' : ''}
+                  link2URL={canSeePatientLinks ? 'doctors' : ''}
+                  link3Label={canSeePatientLinks ? 'Live Queue' : ''}
+                  link3URL={canSeePatientLinks ? 'live-queue' : ''}
+                  link4Label={canSeePatientLinks ? 'My Tokens' : ''}
+                  link4URL={canSeePatientLinks ? 'my-tokens' : ''}
+                  link5Label={authStage === 'signed-in' ? 'Sign Out' : 'Sign In'}
+                  link5URL={authStage === 'signed-in' ? 'sign-out' : 'sign-in'}
+                  link6Label={canSeeDoctorLinks ? 'Doctor Room' : ''}
+                  link6URL={canSeeDoctorLinks ? 'doctor-dashboard' : ''}
+                  link7Label={canSeeDoctorLinks ? 'Reception Hub' : ''}
+                  link7URL={canSeeDoctorLinks ? 'receptionist' : ''}
+                  link8Label={canSeeAdminLink ? 'Admin Portal' : ''}
+                  link8URL={canSeeAdminLink ? 'admin' : ''}
                   onLinkClick={(href) => handleMenuNavigation(href)}
                 />
               </div>
@@ -187,7 +214,7 @@ export const Navbar: React.FC = () => {
       </header>
 
       <nav aria-label="Quick navigation" className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 py-1 shadow-lg backdrop-blur-lg md:hidden">
-        {navLinks.slice(0, 5).map((item) => {
+        {quickLinks.map((item) => {
           const isActive = activePage === item.id;
           return (
             <button

@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { useQueueSocket } from '../hooks/useQueueSocket';
 import { UserPlus, Ticket, Users, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 
-export const ReceptionistView: React.FC = () => {
-  const queueId = 'queue-doc-1';
+export const ReceptionistView: React.FC<{ queueId: string }> = ({ queueId }) => {
   const { snapshot } = useQueueSocket(queueId);
 
   const [patientName, setPatientName] = useState('');
@@ -91,7 +90,7 @@ export const ReceptionistView: React.FC = () => {
                 required
                 value={patientName}
                 onChange={(e) => setPatientName(e.target.value)}
-                placeholder="e.g. Ananya Sen"
+                placeholder="Patient name"
                 className="w-full px-4 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
@@ -102,7 +101,7 @@ export const ReceptionistView: React.FC = () => {
                 type="text"
                 value={patientPhone}
                 onChange={(e) => setPatientPhone(e.target.value)}
-                placeholder="+91 9800000000"
+                placeholder="Phone number"
                 className="w-full px-4 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
@@ -122,8 +121,8 @@ export const ReceptionistView: React.FC = () => {
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-bold text-lg text-slate-900">Dr. Debolina Sen's Active Queue</h3>
-              <p className="text-slate-500 text-xs">Live synchronized list across all consultation tokens</p>
+              <h3 className="font-bold text-lg text-slate-900">{snapshot?.doctor.name ?? 'Doctor'}&apos;s Active Queue</h3>
+              <p className="text-slate-500 text-xs">Queue entries currently visible to this clinic</p>
             </div>
             <span className="text-xs font-bold bg-slate-100 text-slate-700 px-3 py-1 rounded-full">
               {snapshot?.entries.length || 0} Total Entries

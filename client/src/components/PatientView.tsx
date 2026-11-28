@@ -17,12 +17,12 @@ export const PatientView: React.FC<PatientViewProps> = ({ onBookingSuccess, onTr
   const [error, setError] = useState<string | null>(null);
 
   // Form states
-  const [patientName, setPatientName] = useState('Sourav Ganguly');
-  const [patientPhone, setPatientPhone] = useState('+91 9876543210');
+  const [patientName, setPatientName] = useState('');
+  const [patientPhone, setPatientPhone] = useState('');
 
   // Track existing token
-  const [existingQueueId, setExistingQueueId] = useState('queue-doc-1');
-  const [existingToken, setExistingToken] = useState('A-004');
+  const [existingQueueId, setExistingQueueId] = useState('');
+  const [existingToken, setExistingToken] = useState('');
 
   useEffect(() => {
     fetchDoctors();
@@ -106,13 +106,21 @@ export const PatientView: React.FC<PatientViewProps> = ({ onBookingSuccess, onTr
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <input
             type="text"
+            value={existingQueueId}
+            onChange={(e) => setExistingQueueId(e.target.value)}
+            placeholder="Queue ID"
+            className="bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white placeholder-blue-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+          />
+          <input
+            type="text"
             value={existingToken}
             onChange={(e) => setExistingToken(e.target.value)}
-            placeholder="Token (e.g. A-004)"
+            placeholder="Token number"
             className="bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white placeholder-blue-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
           />
           <button
-            onClick={() => onTrackExisting(existingQueueId, existingToken)}
+            onClick={() => onTrackExisting(existingQueueId.trim(), existingToken.trim())}
+            disabled={!existingQueueId.trim() || !existingToken.trim()}
             className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition shadow-lg flex items-center gap-1.5"
           >
             <Ticket className="w-4 h-4" /> Track My Turn
@@ -125,7 +133,7 @@ export const PatientView: React.FC<PatientViewProps> = ({ onBookingSuccess, onTr
         <div className="border-b border-slate-100 pb-5 mb-6">
           <h3 className="text-2xl font-bold text-slate-800">Find a Doctor & Book Consultation</h3>
           <p className="text-slate-500 text-sm mt-1">
-            Browse verified doctors, see real-time remaining slots, and get your digital queue token instantly.
+            Browse available doctors, review published slots, and request a digital queue token.
           </p>
         </div>
 
@@ -249,7 +257,7 @@ export const PatientView: React.FC<PatientViewProps> = ({ onBookingSuccess, onTr
                     value={patientName}
                     onChange={(e) => setPatientName(e.target.value)}
                     className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    placeholder="e.g. Rahul Sharma"
+                    placeholder="Your full name"
                   />
                 </div>
               </div>
@@ -262,7 +270,7 @@ export const PatientView: React.FC<PatientViewProps> = ({ onBookingSuccess, onTr
                   value={patientPhone}
                   onChange={(e) => setPatientPhone(e.target.value)}
                   className="w-full px-4 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  placeholder="+91 9876543210"
+                  placeholder="Phone number"
                 />
               </div>
             </div>

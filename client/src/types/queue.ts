@@ -1,4 +1,4 @@
-export type Role = 'PATIENT' | 'DOCTOR' | 'RECEPTIONIST';
+export type Role = 'PATIENT' | 'DOCTOR' | 'RECEPTIONIST' | 'ADMIN';
 
 export type QueueEntryStatus = 'WAITING' | 'CALLED' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED' | 'CANCELLED';
 
@@ -35,7 +35,7 @@ export interface Slot {
 
 export interface QueueEntry {
   id: string;
-  token: string; // e.g. "A-024" or "W-005"
+  token: string;
   patientId?: string;
   patientName: string;
   patientPhone: string;

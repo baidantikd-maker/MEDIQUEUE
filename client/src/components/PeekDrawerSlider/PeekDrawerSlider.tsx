@@ -764,7 +764,7 @@ export const PeekDrawerSlider = forwardRef<HTMLDivElement, PeekDrawerSliderProps
               padding: 0,
               pointerEvents: 'auto',
               position: 'absolute',
-              right: 28,
+              right: 0,
               top: 24,
               zIndex: 10,
             }}

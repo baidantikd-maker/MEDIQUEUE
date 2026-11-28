@@ -16,7 +16,7 @@ export const DoctorSearchPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
 
-  const specialties = ['All', 'Cardiologist', 'General Physician', 'Pediatrician', 'Orthopedic Surgeon'];
+  const specialties = ['All', ...new Set(doctors.map((doctor) => doctor.specialization))];
 
   const filteredDoctors = doctors.filter((doc) => {
     const matchesSearch = 
@@ -53,7 +53,7 @@ export const DoctorSearchPage: React.FC = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search doctor by name, specialty, or condition (e.g., Cardiology, Dr. Sarah)..."
+                  placeholder="Search doctor by name, specialty, or condition..."
                   className="w-full pl-11 pr-4 py-3 bg-white/90 text-slate-900 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-all font-medium"
                 />
               </div>
@@ -88,7 +88,7 @@ export const DoctorSearchPage: React.FC = () => {
               Participating Specialists
             </h2>
             <p className="text-xs text-slate-500">
-              Showing verified doctors with real-time slot and queue availability
+              Doctor profiles and published appointment availability
             </p>
           </div>
           <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
@@ -96,6 +96,13 @@ export const DoctorSearchPage: React.FC = () => {
           </span>
         </div>
 
+        {filteredDoctors.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+            <Stethoscope className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+            <h3 className="text-lg font-bold text-slate-900">No doctor profiles available</h3>
+            <p className="mt-2 text-sm text-slate-600">Clinics haven’t published doctors or appointment availability yet.</p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {filteredDoctors.map((doc) => {
             // Count waiting patients for this doctor
@@ -203,6 +210,7 @@ export const DoctorSearchPage: React.FC = () => {
             );
           })}
         </div>
+        )}
 
       </section>
 

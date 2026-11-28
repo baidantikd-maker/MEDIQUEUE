@@ -12,8 +12,7 @@ import {
   Stethoscope
 } from 'lucide-react';
 
-export const DoctorDashboard: React.FC = () => {
-  const queueId = 'queue-doc-1';
+export const DoctorDashboard: React.FC<{ queueId: string }> = ({ queueId }) => {
   const { snapshot, isConnected } = useQueueSocket(queueId);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +104,7 @@ export const DoctorDashboard: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-2xl font-bold text-slate-900">Dr. Debolina Sen</h2>
+              <h2 className="text-2xl font-bold text-slate-900">{snapshot?.doctor.name ?? 'Doctor'}</h2>
               <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase ${
                 isPaused ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
               }`}>

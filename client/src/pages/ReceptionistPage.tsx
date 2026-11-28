@@ -35,7 +35,7 @@ export const ReceptionistPage: React.FC = () => {
   const [patientPhone, setPatientPhone] = useState<string>('');
   const [patientAge, setPatientAge] = useState<number | ''>('');
   const [reason, setReason] = useState<string>('');
-  const [targetDoctorId, setTargetDoctorId] = useState<string>(selectedDoctor.id);
+  const [targetDoctorId, setTargetDoctorId] = useState<string>(selectedDoctor?.id ?? '');
   const [isPriority, setIsPriority] = useState<boolean>(false);
   const [justCreatedToken, setJustCreatedToken] = useState<string | null>(null);
 
@@ -51,7 +51,7 @@ export const ReceptionistPage: React.FC = () => {
     const newEntry = addWalkIn({
       doctorId: targetDoctorId,
       patientName,
-      patientPhone: patientPhone || '+91 90000 00000',
+      patientPhone: patientPhone.trim(),
       patientAge: patientAge ? Number(patientAge) : undefined,
       reason: reason || 'Walk-in Consultation',
       priority: isPriority
@@ -64,6 +64,18 @@ export const ReceptionistPage: React.FC = () => {
     setReason('');
     setIsPriority(false);
   };
+
+  if (doctors.length === 0) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
+        <Users className="mb-4 h-10 w-10 text-slate-400" />
+        <h1 className="text-2xl font-bold text-slate-900">No doctors available</h1>
+        <p className="mt-2 text-sm text-slate-600">Doctor profiles must be added before reception can manage queues.</p>
+      </div>
+    );
+  }
+
+  if (!selectedDoctor) return null;
 
   const filteredEntries = queueEntries.filter((entry) => {
     const matchesSearch = 
@@ -123,7 +135,7 @@ export const ReceptionistPage: React.FC = () => {
                 <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
                   Fast Walk-in Registration
                 </h3>
-                <p className="text-xs text-slate-500">Generates instant digital token in &lt; 5 seconds</p>
+                <p className="text-xs text-slate-500">Create a walk-in entry in the clinic queue.</p>
               </div>
             </div>
 

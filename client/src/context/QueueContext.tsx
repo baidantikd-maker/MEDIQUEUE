@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Doctor, Slot, QueueEntry, QueueEventLog, Role, QueueState } from '../types/queue';
-import { INITIAL_DOCTORS, INITIAL_SLOTS, INITIAL_QUEUE_ENTRIES } from '../data/mockData';
+import { endLocalAdminSession } from '../data/doctorApplications';
 
 export type PageId = 
   | 'home'
   | 'sign-in'
+  | 'admin'
   | 'doctors' 
   | 'booking' 
   | 'live-queue' 
@@ -45,6 +46,7 @@ interface ToastMessage {
 interface QueueContextType {
   role: Role;
   setRole: (role: Role) => void;
+  signOut: () => void;
   activePage: PageId;
   navigateTo: (page: PageId, meta?: any) => void;
   navigationMeta: any;
@@ -54,7 +56,7 @@ interface QueueContextType {
   goToDoctors: () => void;
   
   doctors: Doctor[];
-  selectedDoctor: Doctor;
+  selectedDoctor: Doctor | null;
   setSelectedDoctorId: (id: string) => void;
   slots: Slot[];
   queueEntries: QueueEntry[];
@@ -75,11 +77,6 @@ interface QueueContextType {
   skipPatient: (entryId: string) => void;
   togglePauseQueue: (doctorId?: string) => void;
   updateDoctorAvgTime: (doctorId: string, minutes: number) => void;
-  
-  // Simulation & UX controls
-  simulateNextStep: () => void;
-  simulateReconnect: () => void;
-  isReconnecting: boolean;
   
   // Toast notifications
   toasts: ToastMessage[];
@@ -114,8 +111,18 @@ export const playMedicalChime = () => {
   }
 };
 
-const STORAGE_KEY = 'mediqueue_state_v1';
 const AUTH_STORAGE_KEY = 'mediqueue_auth_stage_v1';
+const ROLE_STORAGE_KEY = 'mediqueue_role_v1';
+
+const getInitialRole = (): Role => {
+  try {
+    const stored = localStorage.getItem(ROLE_STORAGE_KEY);
+    if (stored === 'PATIENT' || stored === 'DOCTOR' || stored === 'RECEPTIONIST' || stored === 'ADMIN') return stored;
+  } catch {
+    return 'PATIENT';
+  }
+  return 'PATIENT';
+};
 
 const getInitialAuthStage = (): AuthStage => {
   try {
@@ -130,7 +137,7 @@ const getInitialAuthStage = (): AuthStage => {
 };
 
 export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [role, setRoleState] = useState<Role>('PATIENT');
+  const [role, setRoleState] = useState<Role>(getInitialRole);
   const [activePage, setActivePage] = useState<PageId>('home');
   const [navigationMeta, setNavigationMeta] = useState<any>(null);
   const [authStage, setAuthStageState] = useState<AuthStage>(getInitialAuthStage);
@@ -139,38 +146,25 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   roleRef.current = role;
   authStageRef.current = authStage;
 
-  const [doctors, setDoctors] = useState<Doctor[]>(INITIAL_DOCTORS);
-  const [selectedDoctorId, setSelectedDoctorIdState] = useState<string>('doc-1');
-  const [slots, setSlots] = useState<Slot[]>(INITIAL_SLOTS);
-  const [queueEntries, setQueueEntries] = useState<QueueEntry[]>(INITIAL_QUEUE_ENTRIES);
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [selectedDoctorId, setSelectedDoctorIdState] = useState<string>('');
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [queueEntries, setQueueEntries] = useState<QueueEntry[]>([]);
   const [queueState, setQueueState] = useState<QueueState>('ACTIVE');
-  const [activeToken, setActiveToken] = useState<string | null>('A-024'); // default user token for instant live preview
+  const [activeToken, setActiveToken] = useState<string | null>(null);
   const [userBookedToken, setUserBookedToken] = useState<string | null>(null);
-  const [isReconnecting, setIsReconnecting] = useState<boolean>(false);
   
-  const [toasts, setToasts] = useState<ToastMessage[]>([
-    {
-      id: 'init-1',
-      title: 'MediQueue Synchronized',
-      message: 'Connected to live clinic queue engine. 0ms latency.',
-      type: 'info'
-    }
-  ]);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [logs, setLogs] = useState<QueueEventLog[]>([]);
 
-  const [logs, setLogs] = useState<QueueEventLog[]>([
-    { id: 'l-1', timestamp: '09:25 AM', message: 'Queue opened for Dr. Sarah Mukherjee', type: 'info' },
-    { id: 'l-2', timestamp: '09:40 AM', message: 'Token A-021 called into Consultation Room 204', type: 'call', token: 'A-021' },
-    { id: 'l-3', timestamp: '09:48 AM', message: 'Token A-022 called to waiting corridor', type: 'call', token: 'A-022' },
-  ]);
-
-  const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) || doctors[0];
+  const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) ?? doctors[0] ?? null;
 
   // Helper to re-calculate queue positions and ETAs according to PRD:
   // ETA = Patients Ahead × Average Consultation Duration
   const recalculateQueue = useCallback((entries: QueueEntry[], currentDoctors: Doctor[]): QueueEntry[] => {
     return entries.map(entry => {
       const doc = currentDoctors.find(d => d.id === entry.doctorId);
-      const avgMinutes = doc ? doc.avgConsultationMinutes : 10;
+      const avgMinutes = doc?.avgConsultationMinutes ?? 0;
 
       if (entry.status === 'COMPLETED' || entry.status === 'SKIPPED' || entry.status === 'CANCELLED') {
         return {
@@ -226,13 +220,34 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const navigateTo = useCallback((page: PageId, meta?: any) => {
     const requiredRole =
-      page === 'doctors' || page === 'live-queue' || page === 'my-tokens'
+      page === 'doctors' || page === 'booking' || page === 'live-queue' || page === 'my-tokens'
         ? 'PATIENT'
         : page === 'doctor-dashboard' || page === 'receptionist'
           ? 'DOCTOR'
           : null;
 
-    if (requiredRole && (authStageRef.current !== 'signed-in' || roleRef.current !== requiredRole)) {
+    if (authStageRef.current === 'signed-in' && page === 'sign-in') {
+      setActivePage(roleRef.current === 'ADMIN' ? 'admin' : roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
+      setNavigationMeta(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (authStageRef.current === 'signed-in' && page === 'admin' && roleRef.current !== 'ADMIN') {
+      setActivePage(roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
+      setNavigationMeta(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (requiredRole && authStageRef.current === 'signed-in' && roleRef.current !== requiredRole) {
+      setActivePage(roleRef.current === 'ADMIN' ? 'admin' : roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
+      setNavigationMeta(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (requiredRole && authStageRef.current !== 'signed-in') {
       setActivePage('sign-in');
       setNavigationMeta({ mode: 'sign-in', role: requiredRole });
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -277,6 +292,11 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setRole = useCallback((newRole: Role) => {
     roleRef.current = newRole;
     setRoleState(newRole);
+    try {
+      localStorage.setItem(ROLE_STORAGE_KEY, newRole);
+    } catch {
+      // Continue with the in-memory session when storage is unavailable.
+    }
     if (newRole === 'DOCTOR') {
       setActivePage('doctor-dashboard');
     } else if (newRole === 'RECEPTIONIST') {
@@ -288,15 +308,33 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [activePage]);
 
+  const signOut = useCallback(() => {
+    roleRef.current = 'PATIENT';
+    authStageRef.current = 'guest';
+    setRoleState('PATIENT');
+    setAuthStageState('guest');
+    setActivePage('home');
+    setNavigationMeta(null);
+    endLocalAdminSession();
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(ROLE_STORAGE_KEY);
+    } catch {
+      // The current app session is still cleared in memory.
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   // Book an appointment slot
   const bookSlot = async (payload: BookingPayload): Promise<QueueEntry> => {
-    const doctor = doctors.find(d => d.id === payload.doctorId) || selectedDoctor;
+    const doctor = doctors.find(d => d.id === payload.doctorId);
     const slot = slots.find(s => s.id === payload.slotId);
+    if (!doctor || !slot) throw new Error('Select an available doctor and appointment slot.');
 
-    // Generate a unique sequential token e.g. A-026
+    // Generate the next available sequential booking token.
     const usedTokens = new Set(queueEntries.map(e => e.token));
     const highestToken = Math.max(
-      20,
+      0,
       ...queueEntries.map(e => Number(e.token.replace(/^A-/, ''))).filter(n => Number.isFinite(n))
     );
     let nextNum = highestToken + 1;
@@ -316,7 +354,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       reason: payload.reason,
       doctorId: payload.doctorId,
       slotId: payload.slotId,
-      slotTime: slot ? slot.time : 'Scheduled Slot',
+      slotTime: slot.time,
       entryType: 'BOOKED',
       position: 1,
       patientsAhead: 0,
@@ -367,7 +405,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Receptionist adds walk-in patient
   const addWalkIn = (payload: WalkInPayload): QueueEntry => {
     const existingWalkIns = queueEntries.filter(e => e.entryType === 'WALK_IN');
-    const token = `W-00${existingWalkIns.length + 2}`;
+    const token = `W-${String(existingWalkIns.length + 1).padStart(3, '0')}`;
 
     const newEntry: QueueEntry = {
       id: `q-${Date.now()}`,
@@ -416,6 +454,8 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Call Next Patient (Doctor action)
   const callNextPatient = (doctorId: string = selectedDoctorId) => {
+    const doctor = doctors.find(d => d.id === doctorId);
+    if (!doctor) return;
     const timeStr = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date());
 
     setQueueEntries(prev => {
@@ -450,7 +490,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         // Turn Alert Notification
         showToast(
           '🔔 Patient Called!',
-          `Token ${calledToken} (${patientName}) called into ${selectedDoctor.roomNumber}`,
+          `Token ${calledToken} (${patientName}) called into ${doctor.roomNumber}`,
           'alert'
         );
 
@@ -458,7 +498,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           {
             id: `log-${Date.now()}`,
             timestamp: timeStr,
-            message: `Token ${calledToken} called into ${selectedDoctor.roomNumber}`,
+            message: `Token ${calledToken} called into ${doctor.roomNumber}`,
             type: 'call',
             token: calledToken
           },
@@ -543,13 +583,15 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Toggle Pause/Resume Queue
   const togglePauseQueue = (doctorId: string = selectedDoctorId) => {
+    const doctor = doctors.find(d => d.id === doctorId);
+    if (!doctor) return;
     const newState = queueState === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
     setQueueState(newState);
 
     const timeStr = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date());
     const msg = newState === 'PAUSED' 
-      ? `Queue temporarily paused by ${selectedDoctor.name}. Consultations on hold.`
-      : `Queue resumed by ${selectedDoctor.name}. Consultations in progress.`;
+      ? `Queue temporarily paused by ${doctor.name}. Consultations on hold.`
+      : `Queue resumed by ${doctor.name}. Consultations in progress.`;
 
     showToast(
       newState === 'PAUSED' ? '⏸ Queue Paused' : '▶ Queue Resumed',
@@ -583,30 +625,18 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
   };
 
-  // Simulate Next Step in Live Queue (One-click reviewer demonstration)
-  const simulateNextStep = () => {
-    callNextPatient(selectedDoctorId);
-  };
-
-  // Simulate Reconnect & State Recovery
-  const simulateReconnect = () => {
-    setIsReconnecting(true);
-    showToast('Simulating Reconnect', 'Restoring queue state snapshot from persistent store...', 'info');
-    setTimeout(() => {
-      setIsReconnecting(false);
-      showToast('State Restored (0ms latency)', 'Queue state reconciled successfully.', 'success');
-    }, 1200);
-  };
-
   // Check user active entry
   const userActiveEntry = queueEntries.find(e => e.token === activeToken) || null;
-  const userTokens = queueEntries.filter(e => e.token === activeToken || e.patientPhone === '+91 98310 55667');
+  const userTokens = userBookedToken
+    ? queueEntries.filter(e => e.token === userBookedToken)
+    : [];
 
   return (
     <QueueContext.Provider
       value={{
         role,
         setRole,
+        signOut,
         activePage,
         navigateTo,
         navigationMeta,
@@ -632,9 +662,6 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         skipPatient,
         togglePauseQueue,
         updateDoctorAvgTime,
-        simulateNextStep,
-        simulateReconnect,
-        isReconnecting,
         toasts,
         dismissToast,
         showToast,

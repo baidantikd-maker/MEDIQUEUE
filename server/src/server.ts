@@ -18,7 +18,7 @@ const io = new SocketIOServer(httpServer, {
 app.use(cors());
 app.use(express.json());
 
-// Broadcast helper function ensuring <100ms real-time event updates
+// Broadcast queue changes to clients subscribed to this doctor's queue.
 export const broadcastQueueUpdate = (queueId: string) => {
   const snapshot = QueueEngine.getQueueSnapshot(queueId);
   if (!snapshot) return;

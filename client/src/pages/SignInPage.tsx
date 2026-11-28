@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useQueue } from '../context/QueueContext';
 import { Role } from '../types/queue';
+import { createDoctorApplication, getDoctorApplications, verifyDoctorPassword } from '../data/doctorApplications';
 import {
   Activity,
   ArrowRight,
@@ -21,7 +22,7 @@ type AuthMode = 'sign-in' | 'sign-up';
 type PracticeType = 'hospital' | 'clinic' | 'both';
 
 export const SignInPage: React.FC = () => {
-  const { setRole, navigateTo, showToast, navigationMeta, setAuthStage } = useQueue();
+  const { role: signedInRole, authStage, setRole, navigateTo, showToast, navigationMeta, setAuthStage } = useQueue();
   const [mode, setMode] = useState<AuthMode>(
     navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in'
   );
@@ -83,7 +84,7 @@ export const SignInPage: React.FC = () => {
     },
   ];
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === 'sign-up' && role === 'DOCTOR' && !practiceType) {
       showToast(
@@ -101,10 +102,38 @@ export const SignInPage: React.FC = () => {
         navigateTo('doctors');
         return;
       }
+      const result = await createDoctorApplication({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        registrationNumber: registrationNumber.trim(),
+        practiceType: practiceType!,
+        hospitalName: hospitalName.trim(),
+        clinicName: clinicName.trim(),
+      }, password);
+      if (!result.ok) {
+        showToast('Doctor application', result.message, 'warning');
+        return;
+      }
       setAuthStage('registered');
-      showToast('Account created', 'Please sign in to continue.', 'success');
-      navigateTo('sign-in', { mode: 'sign-in' });
+      showToast('Application submitted', result.message, 'success');
+      navigateTo('sign-in', { mode: 'sign-in', role: 'DOCTOR' });
       return;
+    }
+    if (role === 'DOCTOR') {
+      const application = getDoctorApplications().find((item) => item.email.toLowerCase() === email.trim().toLowerCase());
+      if (!application || application.status === 'PENDING') {
+        showToast('Doctor approval required', application ? 'Your application is awaiting admin review.' : 'Submit a doctor application before signing in.', 'warning');
+        return;
+      }
+      if (application.status === 'REJECTED') {
+        showToast('Application rejected', 'Your application was rejected. Contact the clinic administrator for more information.', 'warning');
+        return;
+      }
+      if (!await verifyDoctorPassword(application, password)) {
+        showToast('Sign-in failed', 'Check your email and password, then try again.', 'warning');
+        return;
+      }
     }
     setAuthStage('signed-in');
     setRole(role);
@@ -153,7 +182,7 @@ export const SignInPage: React.FC = () => {
               {[
                 { icon: <HeartPulse className="w-4 h-4" />, text: 'Instant digital tokens' },
                 { icon: <Activity className="w-4 h-4" />, text: 'Live position and wait-time updates' },
-                { icon: <ShieldCheck className="w-4 h-4" />, text: 'Synced across patients, doctors and front desk' },
+                { icon: <ShieldCheck className="w-4 h-4" />, text: 'Tools for patients, doctors and front desk' },
               ].map((item) => (
                 <div key={item.text} className="flex items-center gap-3 text-sm text-slate-200">
                   <span className="w-8 h-8 rounded-lg bg-white/10 border border-white/10 flex items-center justify-center text-emerald-300">
@@ -166,7 +195,7 @@ export const SignInPage: React.FC = () => {
           </div>
 
           <p className="relative mt-10 text-[11px] text-slate-400">
-            CareWell Super Specialty Clinic · Salt Lake Sector V
+            Patient access · Clinic queue management
           </p>
         </div>
 
@@ -205,12 +234,13 @@ export const SignInPage: React.FC = () => {
               Continue as
             </p>
             <div className="grid grid-cols-2 gap-3">
-              {roles.map((option) => {
+              {roles.filter((option) => authStage !== 'signed-in' || option.id === signedInRole).map((option) => {
                 const isSelected = role === option.id;
                 return (
                   <button
                     key={option.id}
                     type="button"
+                    disabled={authStage === 'signed-in'}
                     onClick={() => setSelectedRole(option.id)}
                     className={`rounded-2xl border p-4 text-left transition-all ${
                       isSelected
@@ -335,7 +365,7 @@ export const SignInPage: React.FC = () => {
                       required
                       value={hospitalName}
                       onChange={(e) => setHospitalName(e.target.value)}
-                      placeholder="e.g. Salt Lake District Hospital"
+                      placeholder="Hospital or organization name"
                       className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
@@ -351,7 +381,7 @@ export const SignInPage: React.FC = () => {
                       required
                       value={clinicName}
                       onChange={(e) => setClinicName(e.target.value)}
-                      placeholder="e.g. CareWell Super Specialty Chamber"
+                      placeholder="Clinic name"
                       className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
@@ -388,7 +418,7 @@ export const SignInPage: React.FC = () => {
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
+                    placeholder="Phone number"
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
@@ -434,9 +464,12 @@ export const SignInPage: React.FC = () => {
           >
             Explore MediQueue without signing in
           </button>
-          <p className="mt-3 text-center text-[11px] text-slate-400">
-            Demo mode — any email and password will work.
-          </p>
+          <button
+            onClick={() => navigateTo('admin')}
+            className="mt-3 w-full py-2 text-xs font-semibold text-slate-500 transition-colors hover:text-emerald-700"
+          >
+            Admin portal
+          </button>
         </div>
       </div>
     </div>

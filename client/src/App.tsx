@@ -15,6 +15,7 @@ import { DoctorDashboardPage } from './pages/DoctorDashboardPage';
 import { ReceptionistPage } from './pages/ReceptionistPage';
 import { WaitingRoomTVPage } from './pages/WaitingRoomTVPage';
 import { MyTokensPage } from './pages/MyTokensPage';
+import { AdminPage } from './pages/AdminPage';
 
 // Framer motion for smooth page transitions
 import { motion, AnimatePresence, type Variants } from 'framer-motion';
@@ -55,6 +56,8 @@ const MainContent: React.FC = () => {
         return <LandingPage />;
       case 'sign-in':
         return <SignInPage />;
+      case 'admin':
+        return <AdminPage />;
       case 'doctors':
         return <DoctorSearchPage />;
       case 'booking':

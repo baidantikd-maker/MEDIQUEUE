@@ -5,7 +5,6 @@ import { DigitalTokenCard } from '../components/DigitalTokenCard';
 import { 
   Activity, 
   Users, 
-  RefreshCw, 
   Volume2, 
   MapPin, 
   AlertCircle
@@ -19,11 +18,19 @@ export const LiveQueuePage: React.FC = () => {
     activeToken, 
     userBookedToken,
     logs,
-    simulateReconnect,
-    isReconnecting,
     playChime,
     navigateTo
   } = useQueue();
+
+  if (!selectedDoctor) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
+        <Activity className="mb-4 h-10 w-10 text-slate-400" />
+        <h1 className="text-2xl font-bold text-slate-900">No live queues yet</h1>
+        <p className="mt-2 text-sm text-slate-600">Live queue details will appear after a clinic publishes doctor availability.</p>
+      </div>
+    );
+  }
 
   // Filter entries for this doctor
   const doctorEntries = queueEntries.filter(e => e.doctorId === selectedDoctor.id);
@@ -64,26 +71,17 @@ export const LiveQueuePage: React.FC = () => {
               {selectedDoctor.name}
             </h1>
             <p className="text-xs text-slate-500 font-medium">
-              CareWell Super Specialty Clinic · Live Consultation Queue
+              {selectedDoctor.clinic} · Live Consultation Queue
             </p>
           </div>
         </div>
 
-        {/* Quick Simulator & Live Sync Controls */}
+        {/* Queue Controls */}
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-          <button
-            onClick={simulateReconnect}
-            disabled={isReconnecting}
-            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-            title="Simulate Disconnect & State Recovery"
-          >
-            <RefreshCw className={`w-4 h-4 ${isReconnecting ? 'animate-spin text-emerald-600' : ''}`} />
-          </button>
-
           <button
             onClick={playChime}
             className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-            title="Test Turn Sound Chime"
+            title="Play turn alert sound"
           >
             <Volume2 className="w-4 h-4 text-emerald-600" />
           </button>
