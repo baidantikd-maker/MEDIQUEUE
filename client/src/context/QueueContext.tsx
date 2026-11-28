@@ -151,16 +151,39 @@ const validPages: PageId[] = [
   'my-tokens',
 ];
 
-const getPageFromLocation = (): PageId => {
+const getRouteFromLocation = (): { page: PageId; meta: Record<string, string> | null } => {
   try {
-    const page = window.location.hash.replace(/^#\/?/, '').split('/')[0] as PageId;
-    return validPages.includes(page) ? page : 'home';
+    const [pagePart, query = ''] = window.location.hash.replace(/^#\/?/, '').split('?');
+    const page = pagePart as PageId;
+    const params = new URLSearchParams(query);
+    const meta: Record<string, string> = {};
+    for (const key of ['mode', 'role', 'doctorId', 'token']) {
+      const value = params.get(key);
+      if (value) meta[key] = value;
+    }
+    return {
+      page: validPages.includes(page) ? page : 'home',
+      meta: Object.keys(meta).length > 0 ? meta : null,
+    };
   } catch {
-    return 'home';
+    return { page: 'home', meta: null };
   }
 };
 
-const getHashForPage = (page: PageId): string => `#/${page}`;
+const getHashForPage = (page: PageId, meta?: Record<string, unknown> | null): string => {
+  const params = new URLSearchParams();
+  if (page === 'sign-in') {
+    if (meta?.mode === 'sign-up' || meta?.mode === 'sign-in') params.set('mode', meta.mode);
+    if (meta?.role === 'DOCTOR' || meta?.role === 'PATIENT') params.set('role', meta.role);
+  } else if (page === 'booking' && typeof meta?.doctorId === 'string') {
+    params.set('doctorId', meta.doctorId);
+  } else if (page === 'live-queue') {
+    if (typeof meta?.token === 'string') params.set('token', meta.token);
+    if (typeof meta?.doctorId === 'string') params.set('doctorId', meta.doctorId);
+  }
+  const query = params.toString();
+  return `#/${page}${query ? `?${query}` : ''}`;
+};
 
 const getInitialRole = (): Role => {
   try {
@@ -222,8 +245,8 @@ const getCachedPatientTokens = (): QueueEntry[] => {
 export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [role, setRoleState] = useState<Role>(getInitialRole);
   const [currentUser, setCurrentUserState] = useState<StoredAuthUser | null>(getStoredAuthUser);
-  const [activePage, setActivePage] = useState<PageId>(getPageFromLocation);
-  const [navigationMeta, setNavigationMeta] = useState<any>(null);
+  const [activePage, setActivePage] = useState<PageId>(() => getRouteFromLocation().page);
+  const [navigationMeta, setNavigationMeta] = useState<any>(() => getRouteFromLocation().meta);
   const [authStage, setAuthStageState] = useState<AuthStage>(getInitialAuthStage);
   const cachedBootstrap = getCachedBootstrap();
   const roleRef = useRef(role);
@@ -379,15 +402,9 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     const syncPageFromLocation = () => {
-      const page = getPageFromLocation();
+      const { page, meta } = getRouteFromLocation();
       setActivePage(page);
-      if (page === 'booking') {
-        setNavigationMeta({ doctorId: localStorage.getItem(SELECTED_DOCTOR_KEY) || undefined });
-      } else if (page === 'live-queue') {
-        setNavigationMeta({ token: localStorage.getItem(BOOKED_TOKEN_KEY) || undefined });
-      } else {
-        setNavigationMeta(null);
-      }
+      setNavigationMeta(meta);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -413,7 +430,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setActivePageAndLocation = useCallback((page: PageId, meta?: any) => {
     setActivePage(page);
     setNavigationMeta(meta ?? null);
-    const nextHash = getHashForPage(page);
+    const nextHash = getHashForPage(page, meta);
     if (window.location.hash !== nextHash) {
       window.location.hash = nextHash;
     }
