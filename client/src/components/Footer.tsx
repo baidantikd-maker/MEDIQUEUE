@@ -19,17 +19,6 @@ export const Footer: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-center md:text-right text-[11px] space-y-1 text-slate-400">
-            <p className="flex items-center justify-center md:justify-end gap-1.5 text-slate-300 font-medium">
-              <span>Developed for HealthTech Queue Systems</span>
-              <span className="text-slate-600">·</span>
-              <span>Team RADIANS</span>
-            </p>
-            <p>
-              RCC Institute of Information Technology · Built with Next.js PWA, Socket.IO & PostgreSQL Architecture
-            </p>
-          </div>
-
         </div>
       </div>
     </footer>
