@@ -8,8 +8,7 @@ import {
   RefreshCw, 
   Volume2, 
   MapPin, 
-  AlertCircle,
-  FastForward
+  AlertCircle
 } from 'lucide-react';
 
 export const LiveQueuePage: React.FC = () => {
@@ -20,7 +19,6 @@ export const LiveQueuePage: React.FC = () => {
     activeToken, 
     userBookedToken,
     logs,
-    simulateNextStep,
     simulateReconnect,
     isReconnecting,
     playChime,
@@ -74,15 +72,6 @@ export const LiveQueuePage: React.FC = () => {
         {/* Quick Simulator & Live Sync Controls */}
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           <button
-            onClick={simulateNextStep}
-            className="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-1.5"
-            title="Advance Queue: Call Next Patient"
-          >
-            <FastForward className="w-4 h-4" />
-            <span>Simulate Turn</span>
-          </button>
-
-          <button
             onClick={simulateReconnect}
             disabled={isReconnecting}
             className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
@@ -135,7 +124,7 @@ export const LiveQueuePage: React.FC = () => {
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/60">
+              <div className="p-3.5 rounded-2xl bg-slate-800/80 border-2 border-white/70">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
                   Now in Consultation Room
                 </span>
@@ -149,7 +138,7 @@ export const LiveQueuePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/60">
+              <div className="p-3.5 rounded-2xl bg-slate-800/80 border-2 border-white/70">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
                   Next Patient Called
                 </span>

@@ -4,7 +4,7 @@ import { Ticket, Calendar, Clock, MapPin, ArrowRight, CheckCircle } from 'lucide
 import { DigitalTokenCard } from '../components/DigitalTokenCard';
 
 export const MyTokensPage: React.FC = () => {
-  const { userTokens, doctors, navigateTo } = useQueue();
+  const { userTokens, doctors, navigateTo, goToDoctors } = useQueue();
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 min-h-screen">
@@ -53,7 +53,7 @@ export const MyTokensPage: React.FC = () => {
             Book an appointment with a specialist to receive your verified digital token.
           </p>
           <button
-            onClick={() => navigateTo('doctors')}
+            onClick={goToDoctors}
             className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs"
           >
             Find a Doctor

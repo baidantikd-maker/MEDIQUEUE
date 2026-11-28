@@ -66,26 +66,16 @@ MediQueue1/
 
 ## ⚡ How to Run
 
-### 1. Start the Backend Server
+### Install dependencies and run both from the project root
 ```bash
-cd server
 npm install
 npm run dev
-# Server will run on http://localhost:5000 with REST API & Socket.IO
+# Client: http://localhost:5173
+# Server: http://localhost:5000
 ```
 
-### 2. Start the Vite + React Client
-```bash
-cd client
-npm install
-npm run dev
-# Client will launch on http://localhost:5173
-```
-
-### 3. Or Run Both Concurrently from Root
-```bash
-npm run dev
-```
+The root npm workspaces install both the Vite client and API server dependencies.
+For a frontend-only session, use `npm run client` from the root after installing.
 
 ---
 

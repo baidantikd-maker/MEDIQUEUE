@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQueue } from '../context/QueueContext';
 import { Role } from '../types/queue';
 import {
   Activity,
   ArrowRight,
+  Building2,
   ChevronLeft,
   HeartPulse,
+  Hospital,
   Lock,
   Mail,
   Phone,
@@ -16,15 +18,47 @@ import {
 } from 'lucide-react';
 
 type AuthMode = 'sign-in' | 'sign-up';
+type PracticeType = 'hospital' | 'clinic' | 'both';
 
 export const SignInPage: React.FC = () => {
-  const { setRole, navigateTo, showToast } = useQueue();
-  const [mode, setMode] = useState<AuthMode>('sign-in');
+  const { setRole, navigateTo, showToast, navigationMeta, setAuthStage } = useQueue();
+  const [mode, setMode] = useState<AuthMode>(
+    navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in'
+  );
   const [role, setSelectedRole] = useState<Role>('PATIENT');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [practiceType, setPracticeType] = useState<PracticeType | null>(null);
+  const [hospitalName, setHospitalName] = useState('');
+  const [clinicName, setClinicName] = useState('');
+  const [registrationNumber, setRegistrationNumber] = useState('');
+
+  useEffect(() => {
+    setMode(navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in');
+  }, [navigationMeta]);
+
+  const practiceOptions: { id: PracticeType; label: string; description: string; icon: React.ReactNode }[] = [
+    {
+      id: 'hospital',
+      label: 'Hospital (Govt/Private)',
+      description: 'Government or private hospital',
+      icon: <Hospital className="w-4 h-4" />,
+    },
+    {
+      id: 'clinic',
+      label: 'Private Clinic',
+      description: 'Your own private clinic / chamber',
+      icon: <Building2 className="w-4 h-4" />,
+    },
+    {
+      id: 'both',
+      label: 'Both',
+      description: 'Hospital and private clinic',
+      icon: <Activity className="w-4 h-4" />,
+    },
+  ];
 
   const roles: { id: Role; label: string; description: string; icon: React.ReactNode }[] = [
     {
@@ -43,9 +77,31 @@ export const SignInPage: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === 'sign-up' && role === 'DOCTOR' && !practiceType) {
+      showToast(
+        'Practise selection required',
+        'Please select your practise: Hospital (Govt/Private), Private Clinic, or Both.',
+        'warning'
+      );
+      return;
+    }
+    if (mode === 'sign-up') {
+      if (role === 'PATIENT') {
+        setAuthStage('signed-in');
+        setRole('PATIENT');
+        showToast('Account created', 'You can now find doctors and reserve a slot.', 'success');
+        navigateTo('doctors');
+        return;
+      }
+      setAuthStage('registered');
+      showToast('Account created', 'Please sign in to continue.', 'success');
+      navigateTo('sign-in', { mode: 'sign-in' });
+      return;
+    }
+    setAuthStage('signed-in');
     setRole(role);
     showToast(
-      mode === 'sign-in' ? 'Signed in successfully' : 'Account created',
+      'Signed in successfully',
       role === 'DOCTOR'
         ? 'Your consultation dashboard is ready.'
         : 'You can now find doctors and reserve a slot.',
@@ -188,6 +244,110 @@ export const SignInPage: React.FC = () => {
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
+              </div>
+            )}
+
+            {mode === 'sign-up' && role === 'DOCTOR' && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 sm:p-4">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                    Practise <span className="text-emerald-600 font-bold">*</span>
+                  </h3>
+                  <span className="text-[11px] text-slate-400 font-medium">Select an option</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label="Practise">
+                  {practiceOptions.map((option) => {
+                    const isSelected = practiceType === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => setPracticeType(option.id)}
+                        className={`rounded-xl border p-3 text-left transition-all relative ${
+                          isSelected
+                            ? 'border-emerald-600 bg-emerald-50/90 ring-2 ring-emerald-500/25 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span
+                            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg transition-colors ${
+                              isSelected
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {option.icon}
+                          </span>
+                          <span
+                            className={`inline-flex items-center justify-center w-4 h-4 rounded-full border-2 transition-colors ${
+                              isSelected
+                                ? 'border-emerald-600 bg-emerald-600'
+                                : 'border-slate-300'
+                            }`}
+                          >
+                            {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                          </span>
+                        </div>
+                        <span className="block text-xs font-bold text-slate-900 leading-tight">
+                          {option.label}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 mt-1 leading-snug">
+                          {option.description}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                    Registration No. <span className="text-emerald-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={registrationNumber}
+                    onChange={(e) => setRegistrationNumber(e.target.value)}
+                    placeholder="e.g. MED/2019/12345"
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                {(practiceType === 'hospital' || practiceType === 'both') && (
+                  <div className="mt-3.5">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                      Hospital Name <span className="text-emerald-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={hospitalName}
+                      onChange={(e) => setHospitalName(e.target.value)}
+                      placeholder="e.g. Salt Lake District Hospital"
+                      className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                )}
+
+                {(practiceType === 'clinic' || practiceType === 'both') && (
+                  <div className="mt-3.5">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                      Clinic Name <span className="text-emerald-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={clinicName}
+                      onChange={(e) => setClinicName(e.target.value)}
+                      placeholder="e.g. CareWell Super Specialty Chamber"
+                      className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                )}
               </div>
             )}
 

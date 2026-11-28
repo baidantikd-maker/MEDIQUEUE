@@ -2,11 +2,15 @@
   "name": "mediqueue",
   "version": "1.0.0",
   "private": true,
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
-    "server": "npm --prefix server run dev",
-    "client": "npm --prefix client run dev",
-    "build": "npm --prefix client run build && npm --prefix server run build"
+    "server": "npm run dev --workspace mediqueue-server",
+    "client": "npm run dev --workspace mediqueue-client",
+    "build": "npm run build --workspace mediqueue-client && npm run build --workspace mediqueue-server"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

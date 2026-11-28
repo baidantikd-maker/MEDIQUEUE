@@ -3,14 +3,15 @@
   "name": "MediQueue - Live Consultation & Queue Tracking",
   "icons": [
     {
-      "src": "/vite.svg",
+      "src": "/mediqueue.svg",
       "type": "image/svg+xml",
-      "sizes": "192x192 512x512"
+      "sizes": "any",
+      "purpose": "any maskable"
     }
   ],
   "start_url": "/",
-  "background_color": "#ffffff",
-  "theme_color": "#2563eb",
+  "background_color": "#F4EFE6",
+  "theme_color": "#782F3B",
   "display": "standalone",
   "orientation": "portrait"
 }
