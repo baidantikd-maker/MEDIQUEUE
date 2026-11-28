@@ -137,6 +137,7 @@ const BOOKED_TOKEN_KEY = 'mediqueue_booked_token_v1';
 const SELECTED_DOCTOR_KEY = 'mediqueue_selected_doctor_v1';
 const BOOTSTRAP_CACHE_KEY = 'mediqueue_bootstrap_v1';
 const PATIENT_TOKENS_CACHE_KEY = 'mediqueue_patient_tokens_v1';
+const COMPLETED_ENTRY_NOTICE_KEY = 'mediqueue_completed_entry_notice_v1';
 
 const validPages: PageId[] = [
   'home',
@@ -467,6 +468,51 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setActivePageAndLocation(page, meta);
   }, [setActivePageAndLocation]);
+
+  const handledCompletionRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (role !== 'PATIENT' || authStage !== 'signed-in' || !activeToken) return;
+
+    const completedEntry = queueEntries.find(
+      (entry) => entry.token === activeToken && entry.status === 'COMPLETED'
+    );
+    if (!completedEntry || handledCompletionRef.current === completedEntry.id) return;
+
+    let shouldShowNotice = true;
+    try {
+      if (localStorage.getItem(COMPLETED_ENTRY_NOTICE_KEY) === completedEntry.id) {
+        shouldShowNotice = false;
+      } else {
+        localStorage.setItem(COMPLETED_ENTRY_NOTICE_KEY, completedEntry.id);
+      }
+      localStorage.removeItem(BOOKED_TOKEN_KEY);
+    } catch {
+      // Continue with the in-memory completion notice when storage is unavailable.
+    }
+
+    handledCompletionRef.current = completedEntry.id;
+    setPatientTokens((tokens) => {
+      const updatedTokens = tokens.map((token) =>
+        token.id === completedEntry.id ? { ...token, status: 'COMPLETED' as const } : token
+      );
+      try {
+        localStorage.setItem(PATIENT_TOKENS_CACHE_KEY, JSON.stringify(updatedTokens));
+      } catch {
+        // Keep the updated token in memory when storage is unavailable.
+      }
+      return updatedTokens;
+    });
+    setActiveToken(null);
+    setUserBookedToken(null);
+    if (shouldShowNotice) {
+      showToast(
+        'Congratulations!',
+        'Your consultation is complete. You can now select another doctor.',
+        'success'
+      );
+    }
+    navigateTo('doctors');
+  }, [activeToken, authStage, navigateTo, queueEntries, role, showToast]);
 
   const setAuthStage = useCallback((stage: AuthStage) => {
     authStageRef.current = stage;
