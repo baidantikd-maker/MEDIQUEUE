@@ -134,7 +134,7 @@ export const LandingPage: React.FC = () => {
         <div
           className="absolute inset-0 opacity-10 pointer-events-none"
           style={{
-            backgroundImage: 'radial-gradient(rgba(255,255,255,0.8) 1px, transparent 1px)',
+            backgroundImage: 'radial-gradient(rgba(244,239,230,0.8) 1px, transparent 1px)',
             backgroundSize: '28px 28px',
           }}
         />
@@ -379,7 +379,7 @@ export const LandingPage: React.FC = () => {
               <div className="mt-6 flex items-center gap-6">
                 <div
                   className="w-28 h-28 sm:w-32 sm:h-32 rounded-full flex items-center justify-center shrink-0"
-                  style={{ background: `conic-gradient(#60A5FA 0 ${Math.max(20, 100 - position * 22)}%, #0A1A33 0)` }}
+                  style={{ background: `conic-gradient(#782F3B 0 ${Math.max(20, 100 - position * 22)}%, #252422 0)` }}
                 >
                   <div className="w-[82%] h-[82%] rounded-full bg-slate-900 flex flex-col items-center justify-center">
                     <span className="text-3xl font-black font-mono text-white">#{position}</span>
@@ -573,7 +573,7 @@ export const LandingPage: React.FC = () => {
           <div
             className="absolute inset-0 opacity-10 pointer-events-none"
             style={{
-              backgroundImage: 'radial-gradient(rgba(255,255,255,0.9) 1px, transparent 1px)',
+              backgroundImage: 'radial-gradient(rgba(244,239,230,0.9) 1px, transparent 1px)',
               backgroundSize: '24px 24px',
             }}
           />
