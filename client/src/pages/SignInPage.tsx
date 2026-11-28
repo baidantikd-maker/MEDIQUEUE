@@ -49,6 +49,7 @@ export const SignInPage: React.FC = () => {
   const [practiceType, setPracticeType] = useState<PracticeType | null>(null);
   const [hospitalName, setHospitalName] = useState('');
   const [clinicName, setClinicName] = useState('');
+  const [specialization, setSpecialization] = useState('');
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [locationState, setLocationState] = useState('');
   const [locationCity, setLocationCity] = useState('');
@@ -85,6 +86,25 @@ export const SignInPage: React.FC = () => {
     },
   ];
 
+  const specializationOptions = [
+    'General Medicine',
+    'Cardiology',
+    'Orthopaedics',
+    'Neurology',
+    'Dermatology',
+    'Paediatrics',
+    'Gynaecology',
+    'ENT',
+    'Ophthalmology',
+    'Psychiatry',
+    'Dentistry',
+    'Pulmonology',
+    'Gastroenterology',
+    'Nephrology',
+    'Oncology',
+    'Endocrinology',
+  ];
+
   const roles: { id: Role; label: string; description: string; icon: React.ReactNode }[] = [
     {
       id: 'PATIENT',
@@ -110,6 +130,14 @@ export const SignInPage: React.FC = () => {
       showToast(
         'Practise selection required',
         'Please select your practise: Hospital (Govt/Private), Private Clinic, or Both.',
+        'warning'
+      );
+      return;
+    }
+    if (mode === 'sign-up' && role === 'DOCTOR' && !specialization) {
+      showToast(
+        'Specialization required',
+        'Please select your medical specialization or branch.',
         'warning'
       );
       return;
@@ -158,6 +186,8 @@ export const SignInPage: React.FC = () => {
           practiceType: practiceType!,
           hospitalName: hospitalName.trim(),
           clinicName: clinicName.trim(),
+          specialization,
+          department: specialization,
         }, password);
         if (!result.ok) {
           showToast('Doctor application', result.message, 'warning');
@@ -429,6 +459,23 @@ export const SignInPage: React.FC = () => {
                     placeholder="e.g. MED/2019/12345"
                     className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
+                </div>
+
+                <div className="mt-3.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                    Specialization / Branch <span className="text-emerald-600">*</span>
+                  </label>
+                  <select
+                    required
+                    value={specialization}
+                    onChange={(e) => setSpecialization(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="">Select your specialization</option>
+                    {specializationOptions.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
                 </div>
 
                 {(practiceType === 'hospital' || practiceType === 'both') && (
