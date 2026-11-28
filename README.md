@@ -70,6 +70,10 @@ npm run dev
 The root npm workspaces install both the Vite client and API server dependencies.
 For a frontend-only session, use `npm run client` from the root after installing.
 
+### AI chatbot setup
+
+The floating MediQueue assistant sends messages to the server endpoint `/api/v1/chat`. Configure an AI provider key on the backend only; never add provider keys to the client. For example, set `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, and optionally `OPENAI_MODEL` in the server environment. Claude, Groq, and Gemini are also supported with their respective provider names and API key variables.
+
 ---
 
 ## 🧪 Validated Features

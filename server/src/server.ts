@@ -8,6 +8,7 @@ import { SupabaseStore } from './repositories/supabaseStore.js';
 import { authRouter } from './routes/auth.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createQueueRouter } from './routes/queue.js';
+import { chatRouter } from './routes/chat.js';
 
 const app = express();
 const httpServer = createServer(app);
@@ -79,6 +80,7 @@ app.get('/api/v1/health', (_req, res) => {
 // API Routes
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/admin', createAdminRouter(() => void broadcastBootstrap()));
+app.use('/api/v1', chatRouter);
 app.use('/api/v1', createQueueRouter(broadcastQueueUpdate));
 
 // Global error handler

@@ -3,6 +3,7 @@ import { QueueProvider, useQueue } from './context/QueueContext';
 import { Navbar } from './components/Navbar';
 import { Breadcrumb } from './components/Breadcrumb';
 import { ToastContainer } from './components/Toast';
+import { ChatBot } from './components/ChatBot';
 import { Footer } from './components/Footer';
 
 // Pages
@@ -98,6 +99,7 @@ const MainContent: React.FC = () => {
 
       <Footer />
       <ToastContainer />
+      <ChatBot />
     </div>
   );
 };
