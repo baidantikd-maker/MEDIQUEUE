@@ -1,4 +1,12 @@
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://localhost:5000';
+const configuredApiBase = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+const isLocalApiUrl = configuredApiBase
+  ? /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(?:\/|$)/i.test(configuredApiBase)
+  : false;
+const API_BASE = configuredApiBase && !(import.meta.env.PROD && isLocalApiUrl)
+  ? configuredApiBase.replace(/\/$/, '')
+  : import.meta.env.DEV
+    ? 'http://localhost:5000'
+    : 'https://mediqueue-ia6b.onrender.com';
 
 const TOKEN_KEY = 'mediqueue_jwt_token_v1';
 const USER_KEY = 'mediqueue_auth_user_v1';
