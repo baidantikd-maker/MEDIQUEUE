@@ -33,6 +33,7 @@ export const SignInPage: React.FC = () => {
   const [practiceType, setPracticeType] = useState<PracticeType | null>(null);
   const [hospitalName, setHospitalName] = useState('');
   const [clinicName, setClinicName] = useState('');
+  const [registrationNumber, setRegistrationNumber] = useState('');
 
   useEffect(() => {
     setMode(navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in');
@@ -85,6 +86,13 @@ export const SignInPage: React.FC = () => {
       return;
     }
     if (mode === 'sign-up') {
+      if (role === 'PATIENT') {
+        setAuthStage('signed-in');
+        setRole('PATIENT');
+        showToast('Account created', 'You can now find doctors and reserve a slot.', 'success');
+        navigateTo('doctors');
+        return;
+      }
       setAuthStage('registered');
       showToast('Account created', 'Please sign in to continue.', 'success');
       navigateTo('sign-in', { mode: 'sign-in' });
@@ -293,6 +301,20 @@ export const SignInPage: React.FC = () => {
                       </button>
                     );
                   })}
+                </div>
+
+                <div className="mt-3.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                    Registration No. <span className="text-emerald-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={registrationNumber}
+                    onChange={(e) => setRegistrationNumber(e.target.value)}
+                    placeholder="e.g. MED/2019/12345"
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
                 </div>
 
                 {(practiceType === 'hospital' || practiceType === 'both') && (

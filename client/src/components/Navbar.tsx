@@ -20,7 +20,7 @@ export const Navbar: React.FC = () => {
     activePage, 
     navigateTo, 
     userActiveEntry,
-    goToDoctors
+    navigateWithAuth
   } = useQueue();
 
   const navLinks: { id: PageId; label: string; icon: React.ReactNode; badge?: string }[] = [
@@ -75,7 +75,7 @@ export const Navbar: React.FC = () => {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => (item.id === 'doctors' ? goToDoctors() : navigateTo(item.id))}
+                    onClick={() => (item.id === 'home' ? navigateTo('home') : navigateWithAuth(item.id))}
                     className={`relative px-3.5 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
                       isActive
                         ? 'text-emerald-700 bg-emerald-50/80 shadow-xs'
@@ -101,7 +101,7 @@ export const Navbar: React.FC = () => {
             <div className="flex items-center gap-2">
               {userActiveEntry && (
                 <button
-                  onClick={() => navigateTo('live-queue')}
+                  onClick={() => navigateWithAuth('live-queue')}
                   className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-semibold shadow-md shadow-emerald-600/20 hover:bg-emerald-700 transition-all transform hover:scale-[1.02]"
                 >
                   <Ticket className="w-3.5 h-3.5" />
@@ -113,7 +113,7 @@ export const Navbar: React.FC = () => {
               )}
 
               <button
-                onClick={() => navigateTo('booking')}
+                onClick={() => navigateWithAuth('booking')}
                 className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-all"
               >
                 <Calendar className="w-3.5 h-3.5 text-emerald-400" />
@@ -145,7 +145,7 @@ export const Navbar: React.FC = () => {
           return (
             <button
               key={item.id}
-              onClick={() => (item.id === 'doctors' ? goToDoctors() : navigateTo(item.id))}
+              onClick={() => (item.id === 'home' ? navigateTo('home') : navigateWithAuth(item.id))}
               className={`flex flex-col items-center py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors ${
                 isActive ? 'text-emerald-600 font-bold' : 'text-slate-500 hover:text-slate-800'
               }`}

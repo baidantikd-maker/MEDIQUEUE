@@ -101,7 +101,7 @@ const FeatureSection: React.FC<FeatureSectionProps> = ({
 };
 
 export const LandingPage: React.FC = () => {
-  const { navigateTo, userActiveEntry, goToDoctors } = useQueue();
+  const { userActiveEntry, goToDoctors, navigateWithAuth } = useQueue();
 
   const token = userActiveEntry?.token ?? 'A-024';
   const position = userActiveEntry?.position || 3;
@@ -167,7 +167,7 @@ export const LandingPage: React.FC = () => {
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
-                onClick={() => navigateTo('live-queue')}
+                onClick={() => navigateWithAuth('live-queue')}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold border border-white/20 backdrop-blur-md transition-all"
               >
                 <Activity className="w-4 h-4 text-emerald-400" />
@@ -593,7 +593,7 @@ export const LandingPage: React.FC = () => {
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
-                onClick={() => navigateTo('waiting-room-tv')}
+                onClick={() => navigateWithAuth('waiting-room-tv')}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/15 text-white text-sm font-semibold border border-white/30 hover:bg-white/25 transition-colors"
               >
                 <MonitorPlay className="w-4 h-4" />

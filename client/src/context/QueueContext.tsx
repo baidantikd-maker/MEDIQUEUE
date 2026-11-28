@@ -50,6 +50,7 @@ interface QueueContextType {
   navigationMeta: any;
   authStage: AuthStage;
   setAuthStage: (stage: AuthStage) => void;
+  navigateWithAuth: (page: PageId) => void;
   goToDoctors: () => void;
   
   doctors: Doctor[];
@@ -234,15 +235,13 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  const goToDoctors = useCallback(() => {
-    if (authStage === 'guest') {
-      navigateTo('sign-in', { mode: 'sign-up' });
-    } else if (authStage === 'registered') {
-      navigateTo('sign-in', { mode: 'sign-in' });
-    } else {
-      navigateTo('doctors');
-    }
+  const navigateWithAuth = useCallback((page: PageId) => {
+    navigateTo('sign-in', { mode: authStage === 'guest' ? 'sign-up' : 'sign-in' });
   }, [authStage, navigateTo]);
+
+  const goToDoctors = useCallback(() => {
+    navigateWithAuth('doctors');
+  }, [navigateWithAuth]);
 
   const setRole = useCallback((newRole: Role) => {
     setRoleState(newRole);
@@ -581,6 +580,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         navigationMeta,
         authStage,
         setAuthStage,
+        navigateWithAuth,
         goToDoctors,
         doctors,
         selectedDoctor,
