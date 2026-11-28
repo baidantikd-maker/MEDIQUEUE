@@ -89,8 +89,8 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 shadow-xs backdrop-blur-md">
-        <div className="mx-auto w-full px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 pt-4">
+        <div className="mx-auto w-[calc(100%-2rem)] max-w-7xl rounded-2xl border border-white/10 bg-charcoal-950/30 px-4 shadow-xl backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between gap-3">
             <button
               type="button"
@@ -98,17 +98,17 @@ export const Navbar: React.FC = () => {
               className="group flex min-w-0 shrink-0 items-center gap-3 text-left"
               aria-label="MediQueue home"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-navy-900 to-navy-950 text-white shadow-md shadow-navy-950/20 transition-transform duration-200 group-hover:scale-105">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-black shadow-md transition-transform duration-200 group-hover:scale-105">
                 <Activity className="h-5 w-5" />
               </span>
               <span className="min-w-0">
                 <span className="flex items-center gap-1.5">
-                  <span className="text-xl font-extrabold tracking-tight text-slate-900 transition-colors group-hover:text-slate-700">
-                    Medi<span className="text-slate-700">Queue</span>
+                  <span className="text-xl font-extrabold tracking-tight text-white transition-colors group-hover:text-ivory-300">
+                    Medi<span className="text-white">Queue</span>
                   </span>
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-700">PWA</span>
+                  <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">PWA</span>
                 </span>
-                <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
+                <span className="hidden text-[11px] font-medium text-white/70 sm:block">
                   Know your slot. Know your queue. Know your time.
                 </span>
               </span>
@@ -213,7 +213,7 @@ export const Navbar: React.FC = () => {
         </div>
       </header>
 
-      <nav aria-label="Quick navigation" className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 py-1 shadow-lg backdrop-blur-lg md:hidden">
+      <nav aria-label="Quick navigation" className="fixed bottom-4 left-4 right-4 z-50 mx-auto flex max-w-md items-center justify-around rounded-2xl border border-white/10 bg-charcoal-950/30 px-2 py-1 shadow-xl backdrop-blur-md md:hidden">
         {quickLinks.map((item) => {
           const isActive = activePage === item.id;
           return (
@@ -223,7 +223,7 @@ export const Navbar: React.FC = () => {
               onClick={() => (item.id === 'doctors' ? goToDoctors() : handleMenuNavigation(item.id))}
               aria-current={isActive ? 'page' : undefined}
               className={`flex flex-col items-center rounded-lg px-2 py-1.5 text-[10px] font-medium transition-colors ${
-                isActive ? 'font-bold text-emerald-600' : 'text-slate-500 hover:text-slate-800'
+                isActive ? 'font-bold text-white' : 'text-white/70 hover:text-white'
               }`}
             >
               <span className="relative">

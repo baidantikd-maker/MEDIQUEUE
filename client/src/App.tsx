@@ -76,7 +76,7 @@ const MainContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-ivory text-charcoal pb-16 md:pb-0">
+    <div className={`min-h-screen flex flex-col pb-16 md:pb-0 ${activePage === 'home' ? 'bg-gradient-to-b from-charcoal-900 via-charcoal-950 to-charcoal-950 text-white' : 'bg-ivory text-charcoal'}`}>
       <Navbar />
       <Breadcrumb />
       
