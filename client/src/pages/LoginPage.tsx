@@ -11,16 +11,15 @@ interface LoginPageProps {
 }
 
 const entranceDetails: Record<LoginEntrance, { title: string; description: string }> = {
-  PATIENT: { title: 'Patient sign in', description: 'Sign in with your phone number and a one-time code.' },
+  PATIENT: { title: 'Patient sign in', description: 'Sign in with your phone number and password.' },
   STAFF: { title: 'Staff sign in', description: 'Doctors and receptionists sign in with their staff account.' },
   ADMIN: { title: 'Administrator sign in', description: 'Sign in to review and verify clinic and doctor registrations.' }
 };
 
 export const LoginPage: React.FC<LoginPageProps> = ({ entrance, onBack }) => {
-  const { login } = useAuth();
+  const { login, registerPatient } = useAuth();
   const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
+  const [patientMode, setPatientMode] = useState<'sign-in' | 'register'>('sign-in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -41,10 +40,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ entrance, onBack }) => {
     setError(null);
     try {
       if (entrance === 'PATIENT') {
-        const result = await login({ role: 'PATIENT', phone, otp: otpSent ? otp : undefined });
-        if (result.otpSent) {
-          setOtpSent(true);
-        }
+        if (patientMode === 'register') await registerPatient({ name, phone, password });
+        else await login({ role: 'PATIENT', phone, password });
       } else if (entrance === 'STAFF' && isApplying) {
         await apiRequest('/api/v1/auth/staff/register', {
           method: 'POST',
@@ -80,13 +77,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ entrance, onBack }) => {
           <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800">
             {entrance === 'PATIENT' ? <HeartPulse /> : entrance === 'ADMIN' ? <ShieldCheck /> : <Stethoscope />}
           </div>
-          <h1 className="text-2xl font-extrabold text-slate-900">{details.title}</h1>
-          <p className="mt-2 text-sm text-slate-500">{isApplying ? 'Submit your doctor and clinic details for administrator verification.' : details.description}</p>
+          <h1 className="text-2xl font-extrabold text-slate-900">{entrance === 'PATIENT' && patientMode === 'register' ? 'Create your patient account' : details.title}</h1>
+          <p className="mt-2 text-sm text-slate-500">{isApplying ? 'Submit your doctor and clinic details for administrator verification.' : entrance === 'PATIENT' ? 'Sign in with the phone number and password for your account.' : details.description}</p>
 
           {applicationSent && <p role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">Registration submitted. Sign in after an administrator verifies both the doctor profile and clinic.</p>}
           <form onSubmit={handleSubmit} className="mt-7 space-y-5">
             {entrance === 'PATIENT' ? (
               <>
+                {patientMode === 'register' && <label className="block text-sm font-semibold text-slate-700">Full name<input required value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-3 text-sm" /></label>}
                 <label className="block text-sm font-semibold text-slate-700">
                   Phone number
                   <span className="relative mt-2 block">
@@ -102,21 +100,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ entrance, onBack }) => {
                     />
                   </span>
                 </label>
-                {otpSent && (
-                  <label className="block text-sm font-semibold text-slate-700">
-                    One-time code
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      required
-                      value={otp}
-                      onChange={(event) => setOtp(event.target.value)}
-                      placeholder="Enter the code"
-                      className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-3 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-200"
-                    />
-                  </label>
-                )}
+                <label className="block text-sm font-semibold text-slate-700">Password<input required minLength={patientMode === 'register' ? 8 : undefined} type="password" autoComplete={patientMode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-3 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-200" /></label>
               </>
             ) : isApplying ? (
               <>
@@ -171,14 +155,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ entrance, onBack }) => {
               disabled={submitting}
               className="w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60"
             >
-              {submitting ? 'Please wait…' : entrance === 'PATIENT' ? (otpSent ? 'Verify and sign in' : 'Send one-time code') : isApplying ? 'Submit for verification' : 'Sign in'}
+              {submitting ? 'Please wait…' : entrance === 'PATIENT' ? (patientMode === 'register' ? 'Create account' : 'Sign in') : isApplying ? 'Submit for verification' : 'Sign in'}
             </button>
-            {entrance === 'PATIENT' && otpSent && (
-              <button type="button" onClick={() => { setOtpSent(false); setOtp(''); }} className="w-full text-sm font-semibold text-slate-500 hover:text-slate-800">
-                Use a different phone number
-              </button>
-            )}
           </form>
+          {entrance === 'PATIENT' && <>
+            <button type="button" onClick={() => { setPatientMode((mode) => mode === 'sign-in' ? 'register' : 'sign-in'); setError(null); }} className="mt-4 w-full text-sm font-semibold text-emerald-800 hover:underline">{patientMode === 'register' ? 'Already have an account? Sign in' : 'New to MediQueue? Create account'}</button>
+            <p className="mt-3 text-center text-xs text-slate-500">Phone number is used as your account ID. It is not verified by SMS.</p>
+          </>}
           {entrance === 'STAFF' && <button type="button" onClick={() => { setIsApplying((value) => !value); setApplicationSent(false); setError(null); }} className="mt-4 w-full text-sm font-semibold text-emerald-800 hover:underline">{isApplying ? 'Already registered? Sign in' : 'Apply as a doctor'}</button>}
           {entrance === 'STAFF' && <p className="mt-3 text-center text-xs text-slate-500">Receptionist access is created by a clinic administrator; self-registration is disabled.</p>}
         </section>

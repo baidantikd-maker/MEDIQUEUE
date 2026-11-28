@@ -16,18 +16,17 @@ export interface AuthUser {
 }
 
 type LoginCredentials =
-  | { role: 'PATIENT'; phone: string; otp?: string }
+  | { role: 'PATIENT'; phone: string; password: string }
   | { role: 'STAFF'; email: string; password: string }
   | { role: 'ADMIN'; email: string; password: string };
-
-type LoginResult = { otpSent: true } | { otpSent: false };
 
 interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
   isLoading: boolean;
   sessionError: string | null;
-  login: (credentials: LoginCredentials) => Promise<LoginResult>;
+  login: (credentials: LoginCredentials) => Promise<void>;
+  registerPatient: (input: { name: string; phone: string; password: string }) => Promise<void>;
   logout: () => void;
 }
 
@@ -77,20 +76,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
-  const login = useCallback(async (credentials: LoginCredentials): Promise<LoginResult> => {
+  const login = useCallback(async (credentials: LoginCredentials): Promise<void> => {
     setSessionError(null);
     if (credentials.role === 'PATIENT') {
-      if (!credentials.otp) {
-        await apiRequest<{ message: string }>('/api/v1/auth/patient/login', {
-          method: 'POST',
-          body: JSON.stringify({ phone: credentials.phone })
-        });
-        return { otpSent: true };
-      }
-
-      const response = await apiRequest<AuthResponse>('/api/v1/auth/patient/verify-otp', {
+      const response = await apiRequest<AuthResponse>('/api/v1/auth/patient/login', {
         method: 'POST',
-        body: JSON.stringify({ phone: credentials.phone, otp: credentials.otp })
+        body: JSON.stringify({ phone: credentials.phone, password: credentials.password })
       });
       const authenticatedUser: AuthUser = {
         ...response.user,
@@ -99,7 +90,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem(AUTH_TOKEN_KEY, response.token);
       setToken(response.token);
       setUser(authenticatedUser);
-      return { otpSent: false };
+      return;
     }
 
     const path = credentials.role === 'ADMIN'
@@ -116,10 +107,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(AUTH_TOKEN_KEY, response.token);
     setToken(response.token);
     setUser(authenticatedUser);
-    return { otpSent: false };
   }, []);
 
-  const value = useMemo(() => ({ user, token, isLoading, sessionError, login, logout }), [user, token, isLoading, sessionError, login, logout]);
+  const registerPatient = useCallback(async (input: { name: string; phone: string; password: string }) => {
+    setSessionError(null);
+    const response = await apiRequest<AuthResponse>('/api/v1/auth/patient/register', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    });
+    const authenticatedUser: AuthUser = { ...response.user, verificationStatus: 'VERIFIED' };
+    localStorage.setItem(AUTH_TOKEN_KEY, response.token);
+    setToken(response.token);
+    setUser(authenticatedUser);
+  }, []);
+
+  const value = useMemo(() => ({ user, token, isLoading, sessionError, login, registerPatient, logout }), [user, token, isLoading, sessionError, login, registerPatient, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 

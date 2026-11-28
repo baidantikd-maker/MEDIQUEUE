@@ -24,7 +24,7 @@ For Supabase, use the Session Pooler connection string on port 5432. `npm run db
 
 ### Patient
 
-- Sign in with a phone and one-time code. In demo mode the fixed code is `123456`; an SMS provider must be connected for real OTP delivery.
+- Create an account using your name, phone number, and a password of at least eight characters, then sign in with your phone number and password. Patient phone ownership is not verified by SMS.
 - Browse verified clinics/doctors based on a concern, choose hospital routing or a particular doctor, and inspect future slot capacity.
 - Submit a booking. Clinics configured for auto-accept assign a queue token; manual-approval clinics leave it pending until staff act.
 - Cancel a pending or accepted booking, see saved bookings after reload, and open the live tracker from an accepted token.
@@ -46,7 +46,7 @@ For Supabase, use the Session Pooler connection string on port 5432. `npm run db
 
 ## API and live events
 
-- Auth: `POST /api/v1/auth/patient/login`, `POST /api/v1/auth/patient/verify-otp`, `POST /api/v1/auth/staff/login`, `POST /api/v1/auth/admin/login`, `POST /api/v1/auth/staff/register`, `GET /api/v1/auth/me`.
+- Auth: `POST /api/v1/auth/patient/register`, `POST /api/v1/auth/patient/login`, `POST /api/v1/auth/staff/login`, `POST /api/v1/auth/admin/login`, `POST /api/v1/auth/staff/register`, `GET /api/v1/auth/me`.
 - Discovery: `GET /api/v1/clinics`, `GET /api/v1/doctors`, `GET /api/v1/doctors/:doctorId/availability`.
 - Booking: `GET /api/v1/bookings/mine`, `POST /api/v1/bookings`, `POST /api/v1/bookings/:id/cancel`.
 - Staff requests: `GET /api/v1/requests`, `POST /api/v1/requests/:id/accept`, `POST /api/v1/requests/:id/reject`.
@@ -58,7 +58,7 @@ REST calls and Socket.IO handshake carry the user's JWT. Server middleware check
 
 ## Demo accounts and production notes
 
-With `DEMO_MODE=true`, seeded staff/admin password is `password123`, seeded admin email is `admin@mediqueue.local`, and patient OTP is `123456`. The seeded doctor and receptionist emails are `dr.sen@apollo.com`, `dr.mukherjee@apollo.com`, and `reception@apollo.com`. Demo data is for local use only. Set a strong private JWT secret and `DEMO_MODE=false` before deploying. The backend currently does not integrate an SMS provider, so real OTP delivery must be configured before production patient sign-in.
+With `DEMO_MODE=true`, the seeded staff/admin password is `password123`; the seeded admin email is `admin@mediqueue.local`. The seeded doctor and receptionist emails are `dr.sen@apollo.com`, `dr.mukherjee@apollo.com`, and `reception@apollo.com`. `DEMO_MODE` controls demo staff passwords. Patient phone numbers are not verified, so password enrollment does not prove phone ownership. Set a strong private JWT secret and `DEMO_MODE=false` before deploying.
 
 ## Troubleshooting
 

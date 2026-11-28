@@ -20,8 +20,6 @@ declare global {
 }
 
 const router = Router();
-const otpChallenges = new Map<string, { code: string; expiresAt: number }>();
-const otpForDemo = '123456';
 
 function jwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -133,43 +131,61 @@ async function queueIdForUser(user: { id: string; role: Role; clinicId: string |
   return undefined;
 }
 
-router.post('/patient/login', (req, res) => {
-  if (process.env.DEMO_MODE !== 'true') {
-    return res.status(503).json({ error: 'Patient OTP delivery is not configured' });
-  }
-  const phone = isRecord(req.body) ? req.body.phone : undefined;
-  if (typeof phone !== 'string' || phone.trim().length < 7 || phone.trim().length > 20) {
-    return res.status(400).json({ error: 'A valid phone number is required' });
-  }
-  const normalizedPhone = phone.trim();
-  otpChallenges.set(normalizedPhone, { code: otpForDemo, expiresAt: Date.now() + 5 * 60 * 1000 });
-  console.log(`[MediQueue demo OTP] ${otpForDemo}`);
-  return res.json({ message: 'OTP sent. Use the demo code printed in the server console.' });
-});
-
-router.post('/patient/verify-otp', async (req, res, next) => {
+router.post('/patient/register', async (req, res, next) => {
   const body: unknown = req.body;
+  const name = isRecord(body) ? body.name : undefined;
   const phone = isRecord(body) ? body.phone : undefined;
-  const code = isRecord(body) ? body.otp : undefined;
-  if (typeof phone !== 'string' || typeof code !== 'string') {
-    return res.status(400).json({ error: 'Phone number and OTP are required' });
+  const password = isRecord(body) ? body.password : undefined;
+  if (typeof name !== 'string' || name.trim().length < 2 ||
+    typeof phone !== 'string' || phone.trim().length < 7 || phone.trim().length > 20 ||
+    typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Provide your name, a valid phone number, and a password with at least 8 characters' });
   }
 
   const normalizedPhone = phone.trim();
-  const challenge = otpChallenges.get(normalizedPhone);
-  if (!challenge || challenge.expiresAt < Date.now() || challenge.code !== code) {
-    return res.status(401).json({ error: 'Invalid or expired OTP' });
-  }
-  otpChallenges.delete(normalizedPhone);
-
   try {
     const existing = await prisma.user.findUnique({ where: { phone: normalizedPhone } });
-    if (existing && existing.role !== Role.PATIENT) {
+    if (existing?.role !== undefined && existing.role !== Role.PATIENT) {
       return res.status(409).json({ error: 'This phone number is associated with a staff account' });
     }
-    const patient = existing ?? await prisma.user.create({
-      data: { name: normalizedPhone, phone: normalizedPhone, role: Role.PATIENT }
+    if (existing?.passwordHash) {
+      return res.status(409).json({ error: 'An account already exists for this phone number. Sign in instead.' });
+    }
+    if (existing) {
+      const appointments = await prisma.token.count({ where: { patientId: existing.id } });
+      if (appointments > 0) {
+        return res.status(409).json({ error: 'This phone number is linked to existing appointments. Contact the clinic to set up password access.' });
+      }
+    }
+    const passwordHash = await bcrypt.hash(password, 12);
+    const patient = existing
+      ? await prisma.user.update({ where: { id: existing.id }, data: { name: name.trim(), passwordHash } })
+      : await prisma.user.create({ data: { name: name.trim(), phone: normalizedPhone, passwordHash, role: Role.PATIENT } });
+    return res.json({
+      token: issueToken({ userId: patient.id, role: Role.PATIENT }),
+      user: { id: patient.id, name: patient.name, phone: patient.phone, role: patient.role }
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/patient/login', async (req, res, next) => {
+  const body: unknown = req.body;
+  const phone = isRecord(body) ? body.phone : undefined;
+  const password = isRecord(body) ? body.password : undefined;
+  if (typeof phone !== 'string' || phone.trim().length < 7 || phone.trim().length > 20 ||
+    typeof password !== 'string' || !password) {
+    return res.status(400).json({ error: 'A valid phone number and password are required' });
+  }
+  try {
+    const patient = await prisma.user.findUnique({ where: { phone: phone.trim() } });
+    const validPassword = patient?.role === Role.PATIENT && patient.passwordHash
+      ? await bcrypt.compare(password, patient.passwordHash)
+      : false;
+    if (!patient || patient.role !== Role.PATIENT || !validPassword) {
+      return res.status(401).json({ error: 'Invalid phone number or password' });
+    }
     return res.json({
       token: issueToken({ userId: patient.id, role: Role.PATIENT }),
       user: { id: patient.id, name: patient.name, phone: patient.phone, role: patient.role }

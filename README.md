@@ -76,7 +76,7 @@ npm run dev
 
 The Vite client runs at `http://localhost:5173`; the API and Socket.IO server run at `http://localhost:5000`. To check database connectivity, open `http://localhost:5000/health`.
 
-For a local demo, seeded staff password is `password123`; patient OTP is `123456`. The seeded administrator is `admin@mediqueue.local`. Demo credentials and the fixed OTP must not be used in production. Real patient SMS delivery requires configuring an OTP provider; without `DEMO_MODE=true`, the server does not expose the demo OTP.
+For a local demo, seeded staff/admin password is `password123` when the database is seeded with `DEMO_MODE=true`; the seeded administrator is `admin@mediqueue.local`. Patients create an account with their name, phone number, and password. Patient phone numbers are not verified by SMS.
 
 For Supabase, use the Session Pooler connection URI (port 5432) in `DATABASE_URL`. Set `VITE_API_URL` to the backend origin only when the client and server are deployed separately; local development uses the Vite proxy.
 
@@ -92,7 +92,7 @@ npm run build
 
 The active client uses server-side JWT sessions and Prisma/PostgreSQL for patient booking, staff queue actions, booking requests, admin clinic/doctor review, and live token tracking. Admin approvals update the records that control patient discovery and staff access. The waiting-room display is available inside a verified staff session and only shows token numbers, never patient names or contact details.
 
-The client includes phone OTP sign-in, doctor staff registration with pending verification, doctor/receptionist login, admin login, clinic/doctor search by concern, appointment requests and cancellation, patient booking history, live queue ETA and turn alerts, walk-in tokens, call/start/complete/skip/pause operations, and staff-only waiting-room display. Receptionist accounts are provisioned by clinic administration; self-registration is disabled by the backend.
+The client includes patient phone/password registration and sign-in, doctor staff registration with pending verification, doctor/receptionist login, admin login, clinic/doctor search by concern, appointment requests and cancellation, patient booking history, live queue ETA and turn alerts, walk-in tokens, call/start/complete/skip/pause operations, and staff-only waiting-room display. Receptionist accounts are provisioned by clinic administration; self-registration is disabled by the backend.
 
 Admin review is database-backed. Clinic approval is required before a doctor profile attached to that clinic can be approved. The admin assigns the doctor's first future date, hours, and capacity; approval and schedule creation are one database transaction. The admin queue and review APIs require an authenticated administrator role.
 
