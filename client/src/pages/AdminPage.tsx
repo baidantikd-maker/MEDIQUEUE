@@ -1,19 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueue } from '../context/QueueContext';
 import {
   createLocalAdmin,
   endLocalAdminSession,
-  getDoctorApplications,
+  fetchAdminOverview,
+  fetchDoctorApplications,
   getLocalAdminSession,
   signInLocalAdmin,
   updateDoctorApplicationStatus,
+  type AdminOverviewData,
   type DoctorApplication,
 } from '../data/doctorApplications';
 import { IndiaLocationFields } from '../components/IndiaLocationFields';
-import { Check, Clock3, LogOut, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Check, Clock3, LogOut, ShieldCheck, Stethoscope, UserRound, Users, X } from 'lucide-react';
 
 export const AdminPage: React.FC = () => {
-  const { navigateTo, showToast, setRole, setAuthStage, signOut } = useQueue();
+  const { navigateTo, showToast, setRole, setAuthStage, signOut, refreshData } = useQueue();
   const [isSignedIn, setIsSignedIn] = useState(Boolean(getLocalAdminSession()));
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
   const [fullName, setFullName] = useState('');
@@ -21,14 +23,30 @@ export const AdminPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [locationState, setLocationState] = useState('');
   const [locationCity, setLocationCity] = useState('');
-  const [applications, setApplications] = useState<DoctorApplication[]>(getDoctorApplications);
+  const [applications, setApplications] = useState<DoctorApplication[]>([]);
+  const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [filter, setFilter] = useState<'PENDING' | 'REVIEWED'>('PENDING');
+  const [loading, setLoading] = useState(false);
+
+  const loadAdminData = useCallback(async () => {
+    if (!getLocalAdminSession()) return;
+    try {
+      const [apps, ov] = await Promise.all([
+        fetchDoctorApplications(),
+        fetchAdminOverview(),
+      ]);
+      setApplications(apps);
+      setOverview(ov);
+    } catch (err) {
+      showToast('Admin sync', err instanceof Error ? err.message : 'Could not load Supabase admin data.', 'warning');
+    }
+  }, [showToast]);
 
   useEffect(() => {
-    const refreshApplications = () => setApplications(getDoctorApplications());
-    window.addEventListener('storage', refreshApplications);
-    return () => window.removeEventListener('storage', refreshApplications);
-  }, []);
+    if (isSignedIn) {
+      loadAdminData();
+    }
+  }, [isSignedIn, loadAdminData]);
 
   const visibleApplications = useMemo(
     () => applications.filter((application) => filter === 'PENDING'
@@ -43,23 +61,38 @@ export const AdminPage: React.FC = () => {
       showToast('Choose your location', 'Select a state and city from the suggestions before continuing.', 'warning');
       return;
     }
-    const result = mode === 'sign-up'
-      ? await createLocalAdmin(fullName.trim(), email.trim(), password, locationState, locationCity)
-      : await signInLocalAdmin(email.trim(), password, locationState, locationCity);
-    if (!result.ok) {
-      showToast('Admin access', result.message, 'warning');
-      return;
+    setLoading(true);
+    try {
+      const result = mode === 'sign-up'
+        ? await createLocalAdmin(fullName.trim(), email.trim(), password, locationState, locationCity)
+        : await signInLocalAdmin(email.trim(), password, locationState, locationCity);
+      if (!result.ok) {
+        showToast('Admin access', result.message, 'warning');
+        return;
+      }
+      setIsSignedIn(true);
+      setAuthStage('signed-in');
+      setRole('ADMIN');
+      await loadAdminData();
+      showToast('Admin access', result.message, 'success');
+    } finally {
+      setLoading(false);
     }
-    setIsSignedIn(true);
-    setAuthStage('signed-in');
-    setRole('ADMIN');
-    setApplications(getDoctorApplications());
-    showToast('Admin access', result.message, 'success');
   };
 
-  const reviewApplication = (application: DoctorApplication, status: 'APPROVED' | 'REJECTED') => {
-    setApplications(updateDoctorApplicationStatus(application.id, status));
-    showToast(`Application ${status.toLowerCase()}`, `${application.fullName}'s application was ${status.toLowerCase()}.`, status === 'APPROVED' ? 'success' : 'info');
+  const reviewApplication = async (application: DoctorApplication, status: 'APPROVED' | 'REJECTED') => {
+    try {
+      const updated = await updateDoctorApplicationStatus(application.id, status);
+      setApplications(updated);
+      await Promise.all([loadAdminData(), refreshData()]);
+      showToast(
+        `Application ${status.toLowerCase()}`,
+        `${application.fullName}'s application was ${status.toLowerCase()}.`,
+        status === 'APPROVED' ? 'success' : 'info'
+      );
+    } catch (err) {
+      showToast('Review failed', err instanceof Error ? err.message : 'Could not update application.', 'warning');
+    }
   };
 
   if (!isSignedIn) {
@@ -75,11 +108,13 @@ export const AdminPage: React.FC = () => {
             <IndiaLocationFields state={locationState} city={locationCity} onChange={(nextState, nextCity) => { setLocationState(nextState); setLocationCity(nextCity); }} />
             <label className="block text-sm font-semibold text-slate-700">Email<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-3 font-normal" autoComplete="email" /></label>
             <label className="block text-sm font-semibold text-slate-700">Password<input required minLength={8} type="password" value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-3 font-normal" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} /></label>
-            <button className="w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white hover:bg-emerald-800">{mode === 'sign-in' ? 'Sign in' : 'Create admin account'}</button>
+            <button disabled={loading} className="w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white hover:bg-emerald-800 disabled:opacity-60">
+              {loading ? 'Authenticating...' : mode === 'sign-in' ? 'Sign in' : 'Create admin account'}
+            </button>
           </form>
           <button onClick={() => setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in')} className="mt-4 w-full text-sm font-semibold text-emerald-800 hover:underline">{mode === 'sign-in' ? 'Need an admin account? Sign up' : 'Already an admin? Sign in'}</button>
           <button onClick={() => navigateTo('home')} className="mt-3 w-full text-sm text-slate-500 hover:text-slate-800">Back to MediQueue</button>
-          <p className="mt-6 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Admin accounts and applications are stored in this browser. This local workflow does not provide server-side identity verification.</p>
+          <p className="mt-6 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">Admin accounts, patient profiles, and doctor applications are persisted securely in Supabase.</p>
         </section>
       </main>
     );
@@ -92,6 +127,40 @@ export const AdminPage: React.FC = () => {
           <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Admin portal</p><h1 className="mt-1 text-3xl font-extrabold text-slate-900">Doctor applications</h1><p className="mt-2 text-sm text-slate-500">Review registration details before granting doctor access.</p></div>
           <button onClick={() => { endLocalAdminSession(); setIsSignedIn(false); signOut(); }} className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"><LogOut className="h-4 w-4" /> Sign out</button>
         </header>
+
+        {overview && (
+          <section className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-bold uppercase text-slate-400">
+                <span>Admins</span>
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              </div>
+              <p className="mt-2 text-2xl font-black text-slate-900">{overview.counts.admins}</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-bold uppercase text-slate-400">
+                <span>Patients</span>
+                <Users className="h-4 w-4 text-blue-600" />
+              </div>
+              <p className="mt-2 text-2xl font-black text-slate-900">{overview.counts.patients}</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-bold uppercase text-slate-400">
+                <span>Doctors</span>
+                <Stethoscope className="h-4 w-4 text-emerald-600" />
+              </div>
+              <p className="mt-2 text-2xl font-black text-slate-900">{overview.counts.doctors}</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-bold uppercase text-slate-400">
+                <span>Pending</span>
+                <Clock3 className="h-4 w-4 text-amber-600" />
+              </div>
+              <p className="mt-2 text-2xl font-black text-slate-900">{overview.counts.pendingApplications}</p>
+            </div>
+          </section>
+        )}
+
         <div className="mt-8 flex gap-2 border-b border-slate-200">
           {(['PENDING', 'REVIEWED'] as const).map((item) => <button key={item} onClick={() => setFilter(item)} className={`border-b-2 px-4 py-3 text-sm font-bold ${filter === item ? 'border-emerald-600 text-emerald-800' : 'border-transparent text-slate-500'}`}>{item === 'PENDING' ? `Pending (${applications.filter((application) => application.status === 'PENDING').length})` : 'Reviewed'}</button>)}
         </div>

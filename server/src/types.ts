@@ -1,92 +1,127 @@
-export type Role = 'PATIENT' | 'DOCTOR' | 'RECEPTIONIST';
+export type Role = 'PATIENT' | 'DOCTOR' | 'RECEPTIONIST' | 'ADMIN';
+export type AuthRole = 'PATIENT' | 'DOCTOR' | 'ADMIN';
+export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type PracticeType = 'hospital' | 'clinic' | 'both';
 
-export type SlotStatus = 'OPEN' | 'FULL' | 'CANCELLED';
-
-export type BookingStatus = 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
-
+export type SlotStatus = 'AVAILABLE' | 'ALMOST_FULL' | 'FULL' | 'CANCELLED';
 export type QueueStatus = 'ACTIVE' | 'PAUSED' | 'CLOSED';
-
 export type EntryType = 'BOOKED' | 'WALK_IN';
-
 export type EntryStatus = 'WAITING' | 'CALLED' | 'IN_PROGRESS' | 'SKIPPED' | 'COMPLETED' | 'CANCELLED';
 
-export interface User {
+export interface AdminRecord {
   id: string;
-  name: string;
-  phone: string;
+  fullName: string;
   email: string;
-  role: Role;
+  state: string;
+  city: string;
   createdAt: string;
 }
 
-export interface DoctorProfile {
+export interface PatientRecord {
   id: string;
-  userId: string;
-  name: string;
-  specialization: string;
-  avgConsultationMinutes: number;
-  clinicId: string;
-  clinicName: string;
-  roomNumber: string;
-}
-
-export interface Clinic {
-  id: string;
-  name: string;
-  address: string;
+  fullName: string;
+  email: string;
   phone: string;
+  state: string;
+  city: string;
+  age?: number | null;
+  gender?: 'Male' | 'Female' | 'Other' | null;
+  createdAt: string;
 }
 
-export interface AvailabilitySlot {
+export interface DoctorApplicationRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  state: string;
+  city: string;
+  registrationNumber: string;
+  practiceType: PracticeType;
+  hospitalName: string;
+  clinicName: string;
+  specialization: string;
+  department: string;
+  status: ApplicationStatus;
+  submittedAt: string;
+  reviewedAt?: string | null;
+}
+
+export interface DoctorRecord {
+  id: string;
+  applicationId?: string | null;
+  name: string;
+  email: string;
+  phone: string;
+  state: string;
+  city: string;
+  registrationNumber: string;
+  practiceType: PracticeType;
+  hospitalName: string;
+  clinicName: string;
+  title: string;
+  specialization: string;
+  department: string;
+  clinic: string;
+  roomNumber: string;
+  rating: number;
+  reviewsCount: number;
+  experienceYears: number;
+  avatar: string;
+  avgConsultationMinutes: number;
+  availableDays: string[];
+  slotsCount: number;
+  remainingSlots: number;
+  about: string;
+  queueId?: string;
+}
+
+export interface SlotRecord {
   id: string;
   doctorId: string;
-  clinicId: string;
-  startsAt: string; // ISO
-  endsAt: string;   // ISO
+  time: string;
+  period: 'Morning' | 'Afternoon' | 'Evening';
+  startsAt?: string | null;
+  endsAt?: string | null;
   capacity: number;
   bookedCount: number;
+  remainingSlots: number;
   status: SlotStatus;
 }
 
-export interface Booking {
+export interface QueueEntryRecord {
   id: string;
-  patientId: string;
+  queueId: string;
+  doctorId: string;
+  patientId?: string | null;
+  slotId?: string | null;
+  slotTime: string;
+  token: string;
   patientName: string;
   patientPhone: string;
-  doctorId: string;
-  slotId: string;
-  token: string;
-  status: BookingStatus;
-  createdAt: string;
-  queueId: string;
-}
-
-export interface QueueEntry {
-  id: string;
-  queueId: string;
-  patientId?: string;
-  patientName: string;
-  patientPhone?: string;
-  bookingId?: string;
-  token: string;
+  patientAge?: number | null;
+  patientGender?: 'Male' | 'Female' | 'Other' | null;
+  reason?: string | null;
   entryType: EntryType;
   position: number;
+  patientsAhead: number;
+  estimatedWaitMinutes: number;
+  priority?: boolean;
   status: EntryStatus;
+  notes?: string | null;
   joinedAt: string;
-  calledAt?: string;
-  completedAt?: string;
+  calledAt?: string | null;
+  completedAt?: string | null;
 }
 
-export interface Queue {
+export interface QueueEventLogRecord {
   id: string;
-  doctorId: string;
-  clinicId: string;
-  status: QueueStatus;
-  version: number;
-  entries: QueueEntry[];
-  currentEntryId?: string;
-  pausedReason?: string;
-  updatedAt: string;
+  queueId?: string | null;
+  doctorId?: string | null;
+  timestamp: string;
+  message: string;
+  type: 'info' | 'call' | 'complete' | 'skip' | 'walkin' | 'pause';
+  token?: string | null;
 }
 
 export interface QueueSnapshot {
@@ -105,9 +140,9 @@ export interface QueueSnapshot {
     name: string;
     address: string;
   };
-  currentServing: QueueEntry | null;
+  currentServing: QueueEntryRecord | null;
   waitingCount: number;
-  entries: QueueEntry[];
+  entries: QueueEntryRecord[];
   patientEntry?: {
     token: string;
     status: EntryStatus;
