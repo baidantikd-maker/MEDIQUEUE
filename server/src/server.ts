@@ -19,7 +19,6 @@ assertAuthConfiguration();
 
 const app = express();
 const httpServer = createServer(app);
-const allowedOrigins = new Set(
 const defaultOrigins = ['https://mediqueue-one-phi.vercel.app', 'http://localhost:5173'];
 const allowedOrigins = new Set([
   ...defaultOrigins,
