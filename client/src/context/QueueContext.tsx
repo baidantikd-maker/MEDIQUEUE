@@ -134,6 +134,33 @@ export const playMedicalChime = () => {
 const AUTH_STORAGE_KEY = 'mediqueue_auth_stage_v1';
 const ROLE_STORAGE_KEY = 'mediqueue_role_v1';
 const BOOKED_TOKEN_KEY = 'mediqueue_booked_token_v1';
+const SELECTED_DOCTOR_KEY = 'mediqueue_selected_doctor_v1';
+const BOOTSTRAP_CACHE_KEY = 'mediqueue_bootstrap_v1';
+const PATIENT_TOKENS_CACHE_KEY = 'mediqueue_patient_tokens_v1';
+
+const validPages: PageId[] = [
+  'home',
+  'sign-in',
+  'admin',
+  'doctors',
+  'booking',
+  'live-queue',
+  'doctor-dashboard',
+  'receptionist',
+  'waiting-room-tv',
+  'my-tokens',
+];
+
+const getPageFromLocation = (): PageId => {
+  try {
+    const page = window.location.hash.replace(/^#\/?/, '').split('/')[0] as PageId;
+    return validPages.includes(page) ? page : 'home';
+  } catch {
+    return 'home';
+  }
+};
+
+const getHashForPage = (page: PageId): string => `#/${page}`;
 
 const getInitialRole = (): Role => {
   try {
@@ -165,28 +192,56 @@ const getInitialBookedToken = (): string | null => {
   }
 };
 
+const getInitialSelectedDoctor = (): string => {
+  try {
+    return localStorage.getItem(SELECTED_DOCTOR_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+const getCachedBootstrap = (): BootstrapPayload => {
+  try {
+    const cached = localStorage.getItem(BOOTSTRAP_CACHE_KEY);
+    if (cached) return JSON.parse(cached) as BootstrapPayload;
+  } catch {
+    // Keep the initial empty state if cached data is unavailable.
+  }
+  return { doctors: [], slots: [], entries: [], logs: [], queueStates: {} };
+};
+
+const getCachedPatientTokens = (): QueueEntry[] => {
+  try {
+    const cached = localStorage.getItem(PATIENT_TOKENS_CACHE_KEY);
+    return cached ? (JSON.parse(cached) as QueueEntry[]) : [];
+  } catch {
+    return [];
+  }
+};
+
 export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [role, setRoleState] = useState<Role>(getInitialRole);
   const [currentUser, setCurrentUserState] = useState<StoredAuthUser | null>(getStoredAuthUser);
-  const [activePage, setActivePage] = useState<PageId>('home');
+  const [activePage, setActivePage] = useState<PageId>(getPageFromLocation);
   const [navigationMeta, setNavigationMeta] = useState<any>(null);
   const [authStage, setAuthStageState] = useState<AuthStage>(getInitialAuthStage);
+  const cachedBootstrap = getCachedBootstrap();
   const roleRef = useRef(role);
   const authStageRef = useRef(authStage);
   roleRef.current = role;
   authStageRef.current = authStage;
 
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
-  const [selectedDoctorId, setSelectedDoctorIdState] = useState<string>('');
-  const [slots, setSlots] = useState<Slot[]>([]);
-  const [queueEntries, setQueueEntries] = useState<QueueEntry[]>([]);
-  const [queueStates, setQueueStates] = useState<Record<string, QueueState>>({});
+  const [doctors, setDoctors] = useState<Doctor[]>(cachedBootstrap.doctors);
+  const [selectedDoctorId, setSelectedDoctorIdState] = useState<string>(getInitialSelectedDoctor);
+  const [slots, setSlots] = useState<Slot[]>(cachedBootstrap.slots);
+  const [queueEntries, setQueueEntries] = useState<QueueEntry[]>(cachedBootstrap.entries);
+  const [queueStates, setQueueStates] = useState<Record<string, QueueState>>(cachedBootstrap.queueStates);
   const [activeToken, setActiveToken] = useState<string | null>(getInitialBookedToken);
   const [userBookedToken, setUserBookedToken] = useState<string | null>(getInitialBookedToken);
-  const [patientTokens, setPatientTokens] = useState<QueueEntry[]>([]);
+  const [patientTokens, setPatientTokens] = useState<QueueEntry[]>(getCachedPatientTokens);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [logs, setLogs] = useState<QueueEventLog[]>([]);
+  const [logs, setLogs] = useState<QueueEventLog[]>(cachedBootstrap.logs);
 
   const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) ?? doctors[0] ?? null;
   const queueState: QueueState = (selectedDoctor && queueStates[selectedDoctor.id]) || 'ACTIVE';
@@ -209,6 +264,11 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setQueueEntries(data.entries || []);
     setLogs(data.logs || []);
     setQueueStates(data.queueStates || {});
+    try {
+      localStorage.setItem(BOOTSTRAP_CACHE_KEY, JSON.stringify(data));
+    } catch {
+      // Keep the live state in memory when storage is unavailable.
+    }
   }, []);
 
   const refreshData = useCallback(async () => {
@@ -221,8 +281,14 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (getAuthToken() && roleRef.current === 'PATIENT') {
         const tokenRes = await apiRequest<{ success: boolean; data: QueueEntry[] }>('/api/v1/patients/me/tokens');
         if (tokenRes.success) {
-          setPatientTokens(tokenRes.data || []);
-          const latestActive = (tokenRes.data || []).find(
+          const tokens = tokenRes.data || [];
+          setPatientTokens(tokens);
+          try {
+            localStorage.setItem(PATIENT_TOKENS_CACHE_KEY, JSON.stringify(tokens));
+          } catch {
+            // Keep patient tokens in memory when storage is unavailable.
+          }
+          const latestActive = tokens.find(
             (e) => e.status === 'WAITING' || e.status === 'CALLED' || e.status === 'IN_PROGRESS'
           );
           if (latestActive) {
@@ -266,6 +332,11 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             authStageRef.current = 'signed-in';
             if (me.role === 'DOCTOR' && me.doctorId) {
               setSelectedDoctorIdState(me.doctorId);
+              try {
+                localStorage.setItem(SELECTED_DOCTOR_KEY, me.doctorId);
+              } catch {
+                // Keep the selection in memory when storage is unavailable.
+              }
             }
           }
         } catch {
@@ -306,9 +377,47 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [applyBootstrap, refreshData]);
 
+  useEffect(() => {
+    const syncPageFromLocation = () => {
+      const page = getPageFromLocation();
+      setActivePage(page);
+      if (page === 'booking') {
+        setNavigationMeta({ doctorId: localStorage.getItem(SELECTED_DOCTOR_KEY) || undefined });
+      } else if (page === 'live-queue') {
+        setNavigationMeta({ token: localStorage.getItem(BOOKED_TOKEN_KEY) || undefined });
+      } else {
+        setNavigationMeta(null);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.addEventListener('hashchange', syncPageFromLocation);
+    syncPageFromLocation();
+    return () => window.removeEventListener('hashchange', syncPageFromLocation);
+  }, []);
+
   const setCurrentUser = useCallback((user: StoredAuthUser | null) => {
     setCurrentUserState(user);
     setStoredAuthUser(user);
+  }, []);
+
+  const setSelectedDoctorId = useCallback((id: string) => {
+    setSelectedDoctorIdState(id);
+    try {
+      localStorage.setItem(SELECTED_DOCTOR_KEY, id);
+    } catch {
+      // Keep the selection in memory when storage is unavailable.
+    }
+  }, []);
+
+  const setActivePageAndLocation = useCallback((page: PageId, meta?: any) => {
+    setActivePage(page);
+    setNavigationMeta(meta ?? null);
+    const nextHash = getHashForPage(page);
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const navigateTo = useCallback((page: PageId, meta?: any) => {
@@ -320,37 +429,27 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           : null;
 
     if (authStageRef.current === 'signed-in' && page === 'sign-in') {
-      setActivePage(roleRef.current === 'ADMIN' ? 'admin' : roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
-      setNavigationMeta(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setActivePageAndLocation(roleRef.current === 'ADMIN' ? 'admin' : roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
       return;
     }
 
     if (authStageRef.current === 'signed-in' && page === 'admin' && roleRef.current !== 'ADMIN') {
-      setActivePage(roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
-      setNavigationMeta(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setActivePageAndLocation(roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
       return;
     }
 
     if (requiredRole && authStageRef.current === 'signed-in' && roleRef.current !== requiredRole) {
-      setActivePage(roleRef.current === 'ADMIN' ? 'admin' : roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
-      setNavigationMeta(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setActivePageAndLocation(roleRef.current === 'ADMIN' ? 'admin' : roleRef.current === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
       return;
     }
 
     if (requiredRole && authStageRef.current !== 'signed-in') {
-      setActivePage('sign-in');
-      setNavigationMeta({ mode: 'sign-in', role: requiredRole });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setActivePageAndLocation('sign-in', { mode: 'sign-in', role: requiredRole });
       return;
     }
 
-    setActivePage(page);
-    setNavigationMeta(meta ?? null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    setActivePageAndLocation(page, meta);
+  }, [setActivePageAndLocation]);
 
   const setAuthStage = useCallback((stage: AuthStage) => {
     authStageRef.current = stage;
@@ -391,17 +490,17 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // Continue with the in-memory session when storage is unavailable.
     }
     if (newRole === 'DOCTOR') {
-      setActivePage('doctor-dashboard');
+      setActivePageAndLocation('doctor-dashboard');
     } else if (newRole === 'RECEPTIONIST') {
-      setActivePage('receptionist');
+      setActivePageAndLocation('receptionist');
     } else if (newRole === 'ADMIN') {
-      setActivePage('admin');
+      setActivePageAndLocation('admin');
     } else {
       if (activePage === 'doctor-dashboard' || activePage === 'receptionist') {
-        setActivePage('doctors');
+        setActivePageAndLocation('doctors');
       }
     }
-  }, [activePage]);
+  }, [activePage, setActivePageAndLocation]);
 
   const signOut = useCallback(() => {
     roleRef.current = 'PATIENT';
@@ -412,19 +511,20 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setPatientTokens([]);
     setActiveToken(null);
     setUserBookedToken(null);
-    setActivePage('home');
-    setNavigationMeta(null);
     endLocalAdminSession();
     clearAuthSession();
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
       localStorage.removeItem(ROLE_STORAGE_KEY);
       localStorage.removeItem(BOOKED_TOKEN_KEY);
+      localStorage.removeItem(SELECTED_DOCTOR_KEY);
+      localStorage.removeItem(PATIENT_TOKENS_CACHE_KEY);
     } catch {
       // The current app session is still cleared in memory.
     }
+    setActivePageAndLocation('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [setActivePageAndLocation]);
 
   // Book an appointment slot via Supabase backend
   const bookSlot = async (payload: BookingPayload): Promise<QueueEntry> => {
@@ -604,7 +704,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         goToDoctors,
         doctors,
         selectedDoctor,
-        setSelectedDoctorId: setSelectedDoctorIdState,
+        setSelectedDoctorId,
         slots,
         queueEntries,
         logs,
