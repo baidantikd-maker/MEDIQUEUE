@@ -2,9 +2,10 @@ import 'dotenv/config';
 import { Router, Request, Response, NextFunction } from 'express';
 import { sign, verify } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { ClinicType, Role, VerificationStatus } from '@prisma/client';
+import { ClinicType, Prisma, Role, VerificationStatus } from '@prisma/client';
 import { prisma } from './lib/prisma.js';
 import { withDatabaseRetry } from './lib/retryDatabase.js';
+import { z } from 'zod';
 
 export interface AuthClaims {
   userId: string;
@@ -22,6 +23,49 @@ declare global {
 const router = Router();
 const otpChallenges = new Map<string, { code: string; expiresAt: number }>();
 const otpForDemo = '123456';
+const patientRegistrationSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().transform((value) => value.toLowerCase()),
+  phone: z.string().trim().min(7).max(20),
+  password: z.string().min(8).max(128)
+});
+const unifiedLoginSchema = z.object({
+  identifier: z.string().trim().min(1).max(254),
+  password: z.string().min(1).max(128)
+});
+const doctorRegistrationSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().transform((value) => value.toLowerCase()),
+  phone: z.string().trim().min(7).max(20),
+  password: z.string().min(8).max(128),
+  specialty: z.string().trim().min(2).max(100),
+  practiceType: z.enum(['HOSPITAL', 'PRIVATE_CLINIC', 'BOTH']),
+  registrationNumber: z.string().trim().min(1).max(100),
+  clinicRegistrationNumber: z.string().trim().min(1).max(100).optional(),
+  clinicName: z.string().trim().min(2).max(150),
+  city: z.string().trim().min(2).max(100),
+  address: z.string().trim().max(300).optional(),
+  clinicId: z.string().uuid().optional()
+});
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
+function uniqueConstraintField(error: unknown, hasClinicRegistrationNumber: boolean): string {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return 'unknown';
+  const target = error.meta?.target;
+  const fields = Array.isArray(target) ? target.map(String) : [String(target ?? '')];
+  const targetText = fields.join(' ').toLowerCase();
+
+  if (targetText.includes('email')) return 'email';
+  if (targetText.includes('phone')) return 'phone';
+  if (targetText.includes('medicalregnumber')) return 'registrationNumber';
+  if (targetText.includes('registrationnumber')) {
+    return hasClinicRegistrationNumber ? 'clinicRegistrationNumber' : 'registrationNumber';
+  }
+  return fields.filter(Boolean).join(', ') || 'unknown';
+}
 
 function jwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -147,7 +191,148 @@ router.post('/patient/login', (req, res) => {
   return res.json({ message: 'OTP sent. Use the demo code printed in the server console.' });
 });
 
+router.post('/patient/register', async (req, res, next) => {
+  const parsed = patientRegistrationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Provide a valid name, email, phone, and password of at least 8 characters' });
+  }
+
+  try {
+    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    const user = await withDatabaseRetry(() => prisma.user.create({
+      data: {
+        name: parsed.data.name,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+        passwordHash,
+        role: Role.PATIENT
+      },
+      select: { id: true, name: true, email: true, phone: true, role: true }
+    }));
+    return res.status(201).json({
+      token: issueToken({ userId: user.id, role: user.role }),
+      user
+    });
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return res.status(409).json({ error: 'An account with this email or phone already exists' });
+    }
+    return next(error);
+  }
+});
+
+router.post('/doctor/register', async (req, res, next) => {
+  const parsed = doctorRegistrationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'Doctor registration details are invalid',
+      details: parsed.error.issues.map((issue) => ({
+        field: issue.path.join('.'),
+        message: issue.message,
+        code: issue.code
+      })),
+      requestId: res.locals.requestId
+    });
+  }
+
+  try {
+    const data = parsed.data;
+    const passwordHash = await bcrypt.hash(data.password, 12);
+    const result = await withDatabaseRetry(() => prisma.$transaction(async (transaction) => {
+      let clinicId = data.clinicId;
+      if (clinicId) {
+        const clinic = await transaction.clinic.findUnique({
+          where: { id: clinicId },
+          select: { id: true, type: true, verificationStatus: true }
+        });
+        if (!clinic || clinic.type !== ClinicType.HOSPITAL ||
+          clinic.verificationStatus !== VerificationStatus.VERIFIED) {
+          return { error: 'clinicId must reference a verified hospital' as const };
+        }
+      } else {
+        const clinic = await transaction.clinic.create({
+          data: {
+            name: data.clinicName,
+            type: data.practiceType === 'HOSPITAL' ? ClinicType.HOSPITAL : ClinicType.CLINIC,
+            registrationNumber: data.clinicRegistrationNumber ?? data.registrationNumber,
+            city: data.city,
+            address: data.address ?? '',
+            verificationStatus: VerificationStatus.PENDING
+          },
+          select: { id: true }
+        });
+        clinicId = clinic.id;
+      }
+
+      const user = await transaction.user.create({
+        data: {
+          name: data.name,
+          email: data.email,
+          phone: data.phone,
+          passwordHash,
+          role: Role.DOCTOR
+        },
+        select: { id: true, name: true, email: true, phone: true, role: true }
+      });
+      const doctor = await transaction.doctor.create({
+        data: {
+          userId: user.id,
+          clinicId,
+          specialty: data.specialty,
+          practiceType: data.practiceType,
+          medicalRegNumber: data.registrationNumber,
+          avgConsultMinutes: 10,
+          verificationStatus: VerificationStatus.PENDING
+        },
+        select: { id: true, clinicId: true, verificationStatus: true, practiceType: true }
+      });
+      return { user, doctor };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
+
+    if ('error' in result) {
+      return res.status(400).json({ error: result.error, requestId: res.locals.requestId });
+    }
+    return res.status(201).json({
+      token: issueToken({ userId: result.user.id, role: result.user.role }),
+      user: {
+        ...result.user,
+        verificationStatus: result.doctor.verificationStatus,
+        clinicId: result.doctor.clinicId,
+        doctorId: result.doctor.id,
+        practiceType: result.doctor.practiceType
+      }
+    });
+  } catch (error) {
+    console.error(`[request ${res.locals.requestId}] Doctor registration failed`, error);
+    if (isUniqueConstraintError(error)) {
+      const field = uniqueConstraintField(error, Boolean(parsed.data.clinicRegistrationNumber));
+      return res.status(409).json({
+        error: `${field} is already registered`,
+        field,
+        requestId: res.locals.requestId
+      });
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+      return res.status(409).json({
+        error: 'Registration conflicted with another request; please retry',
+        requestId: res.locals.requestId
+      });
+    }
+    if (error instanceof Prisma.PrismaClientValidationError) {
+      return res.status(400).json({
+        error: 'Doctor registration data failed validation',
+        details: error.message,
+        requestId: res.locals.requestId
+      });
+    }
+    return next(error);
+  }
+});
+
 router.post('/patient/verify-otp', async (req, res, next) => {
+  if (process.env.DEMO_MODE !== 'true') {
+    return res.status(503).json({ error: 'Patient OTP verification is disabled outside demo mode' });
+  }
   const body: unknown = req.body;
   const phone = isRecord(body) ? body.phone : undefined;
   const code = isRecord(body) ? body.otp : undefined;
@@ -163,13 +348,13 @@ router.post('/patient/verify-otp', async (req, res, next) => {
   otpChallenges.delete(normalizedPhone);
 
   try {
-    const existing = await prisma.user.findUnique({ where: { phone: normalizedPhone } });
+    const existing = await withDatabaseRetry(() => prisma.user.findUnique({ where: { phone: normalizedPhone } }));
     if (existing && existing.role !== Role.PATIENT) {
       return res.status(409).json({ error: 'This phone number is associated with a staff account' });
     }
-    const patient = existing ?? await prisma.user.create({
+    const patient = existing ?? await withDatabaseRetry(() => prisma.user.create({
       data: { name: normalizedPhone, phone: normalizedPhone, role: Role.PATIENT }
-    });
+    }));
     return res.json({
       token: issueToken({ userId: patient.id, role: Role.PATIENT }),
       user: { id: patient.id, name: patient.name, phone: patient.phone, role: patient.role }
@@ -188,7 +373,9 @@ async function passwordLogin(req: Request, res: Response, next: NextFunction, ex
   }
 
   try {
-    const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+    const user = await withDatabaseRetry(() =>
+      prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
+    );
     if (process.env.DEMO_MODE !== 'true' && password === 'password123') {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
@@ -209,6 +396,58 @@ async function passwordLogin(req: Request, res: Response, next: NextFunction, ex
     return next(error);
   }
 }
+
+router.post('/login', async (req, res, next) => {
+  const parsed = unifiedLoginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(401).json({ error: 'Invalid identifier or password' });
+  }
+
+  const identifier = parsed.data.identifier;
+  const where = identifier.includes('@')
+    ? { email: identifier.toLowerCase() }
+    : { phone: identifier };
+  try {
+    const user = await withDatabaseRetry(() => prisma.user.findUnique({
+      where,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        passwordHash: true,
+        role: true,
+        clinicId: true,
+        doctor: { select: { id: true, clinicId: true } }
+      }
+    }));
+    const passwordMatches = user?.passwordHash
+      ? await bcrypt.compare(parsed.data.password, user.passwordHash)
+      : false;
+    if (!user || !passwordMatches ||
+      (user.role !== Role.PATIENT && user.role !== Role.DOCTOR && user.role !== Role.RECEPTIONIST)) {
+      return res.status(401).json({ error: 'Invalid identifier or password' });
+    }
+
+    const verificationStatus = await accountVerificationStatus(user.id, user.role);
+    const responseUser = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      verificationStatus,
+      clinicId: user.doctor?.clinicId ?? user.clinicId,
+      doctorId: user.doctor?.id ?? null
+    };
+    return res.json({
+      token: issueToken({ userId: user.id, role: user.role }),
+      user: responseUser
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 export async function accountVerificationStatus(userId: string, role: Role): Promise<VerificationStatus> {
   if (role === Role.ADMIN || role === Role.PATIENT) {

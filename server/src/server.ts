@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import { createServer } from 'http';
+import { randomUUID } from 'node:crypto';
 import { Server as SocketIOServer } from 'socket.io';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { Role } from '@prisma/client';
@@ -15,6 +16,13 @@ assertAuthConfiguration();
 
 const app = express();
 const httpServer = createServer(app);
+
+app.use((req, res, next) => {
+  const requestId = randomUUID();
+  res.locals.requestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
+  next();
+});
 
 function asyncHandler(
   handler: (req: Request, res: Response, next: NextFunction) => Promise<unknown>
@@ -698,9 +706,9 @@ io.on('connection', (socket) => {
 });
 
 app.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error(error);
+  console.error(`[request ${res.locals.requestId}] Unhandled server error`, error);
   if (res.headersSent) return next(error);
-  return res.status(500).json({ error: 'Internal server error' });
+  return res.status(500).json({ error: 'Internal server error', requestId: res.locals.requestId });
 });
 
 const PORT = process.env.PORT || 5000;

@@ -26,6 +26,12 @@ enum ClinicType {
   NURSING_HOME
 }
 
+enum PracticeType {
+  HOSPITAL
+  PRIVATE_CLINIC
+  BOTH
+}
+
 enum TokenType {
   BOOKED
   WALKIN
@@ -59,6 +65,7 @@ model User {
   doctor       Doctor?
   tokens       Token[]  @relation("PatientTokens")
   verifiedClinics Clinic[] @relation("ClinicVerifier")
+  verifiedDoctors Doctor[] @relation("DoctorVerifier")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
@@ -68,6 +75,7 @@ model Clinic {
   name               String
   type               ClinicType
   registrationNumber String             @unique
+  city               String             @default("")
   address            String
   verificationStatus VerificationStatus  @default(PENDING)
   autoAccept         Boolean             @default(true)
@@ -90,8 +98,13 @@ model Doctor {
   clinicId           String
   clinic             Clinic             @relation(fields: [clinicId], references: [id])
   specialty          String
+  practiceType       PracticeType       @default(PRIVATE_CLINIC)
   medicalRegNumber   String             @unique
   verificationStatus VerificationStatus  @default(PENDING)
+  verifiedById       String?
+  verifiedBy         User?              @relation("DoctorVerifier", fields: [verifiedById], references: [id])
+  verifiedAt         DateTime?
+  rejectionReason    String?
   avgConsultMinutes  Int                @default(10)
   queueStatus        QueueStatus        @default(ACTIVE)
   roomNumber         String?
