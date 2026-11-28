@@ -299,6 +299,7 @@ router.post('/doctor/register', async (req, res, next) => {
         verificationStatus: result.doctor.verificationStatus,
         clinicId: result.doctor.clinicId,
         doctorId: result.doctor.id,
+        queueId: null,
         practiceType: result.doctor.practiceType
       }
     });

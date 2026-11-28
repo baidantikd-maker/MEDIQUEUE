@@ -4,8 +4,10 @@ import { createServer } from 'http';
 import { randomUUID } from 'node:crypto';
 import { Server as SocketIOServer } from 'socket.io';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { Role } from '@prisma/client';
+import { Prisma, Role, VerificationStatus } from '@prisma/client';
 import cors from 'cors';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
 import { isBookingConcern, QueueEngine, specialtiesForSearch } from './queueEngine.js';
 import { accountVerificationStatus, assertAuthConfiguration, authRouter, canManageQueue, requireAuth, requireRole, requireVerified, verifyAuthToken, type AuthClaims } from './auth.js';
 import { prisma } from './lib/prisma.js';
@@ -42,6 +44,18 @@ const io = new SocketIOServer(httpServer, {
 app.use(cors());
 app.use(express.json());
 app.use('/api/v1/auth', authRouter);
+
+const publicReadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const verificationDecisionSchema = z.object({
+  approve: z.boolean(),
+  reason: z.string().trim().max(500).optional()
+});
 
 app.get('/health', asyncHandler(async (_req, res) => {
   try {
@@ -186,13 +200,15 @@ export const broadcastQueueUpdate = async (queueId: string) => {
    REST API Endpoints (/api/v1)
    ======================================================== */
 
-// 1. Verified clinics and doctors available to patients
-app.get('/api/v1/clinics', requireAuth, requireRole(Role.PATIENT), asyncHandler(async (req, res) => {
+// 1. Public discovery of verified clinics and doctors
+app.get('/api/v1/clinics', publicReadLimiter, asyncHandler(async (req, res) => {
   const specialty = typeof req.query.specialty === 'string' ? req.query.specialty.trim() : '';
+  const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
   const specialtyTerms = specialty ? specialtiesForSearch(specialty) : undefined;
   const clinics = await prisma.clinic.findMany({
     where: {
       verificationStatus: 'VERIFIED',
+      ...(city ? { city: { contains: city, mode: 'insensitive' as const } } : {}),
       doctors: {
         some: {
           verificationStatus: 'VERIFIED',
@@ -200,45 +216,240 @@ app.get('/api/v1/clinics', requireAuth, requireRole(Role.PATIENT), asyncHandler(
         }
       }
     },
-    select: { id: true, name: true, type: true, address: true },
+    select: { id: true, name: true, type: true, city: true, address: true },
     orderBy: { name: 'asc' }
   });
   res.json({ success: true, data: clinics });
 }));
 
-app.get('/api/v1/doctors', requireAuth, requireRole(Role.PATIENT), asyncHandler(async (req, res) => {
-  const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
-  const specialty = typeof req.query.specialty === 'string' ? req.query.specialty.trim() : '';
-  const specialtyTerms = specialty ? specialtiesForSearch(specialty) : undefined;
+async function findPublicDoctors(where: Prisma.DoctorWhereInput, city = '') {
+  const now = new Date();
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const endOfToday = new Date(startOfToday);
+  endOfToday.setDate(endOfToday.getDate() + 1);
+
   const doctors = await prisma.doctor.findMany({
     where: {
-      verificationStatus: 'VERIFIED',
-      clinic: { verificationStatus: 'VERIFIED' },
-      ...(name ? { user: { name: { contains: name, mode: 'insensitive' } } } : {}),
-      ...(specialtyTerms ? { specialty: { in: specialtyTerms, mode: 'insensitive' } } : {})
+      ...where,
+      verificationStatus: VerificationStatus.VERIFIED,
+      clinic: {
+        verificationStatus: VerificationStatus.VERIFIED,
+        ...(city ? { city: { contains: city, mode: 'insensitive' as const } } : {})
+      }
     },
-    include: { user: true, clinic: true },
+    select: {
+      id: true,
+      clinicId: true,
+      specialty: true,
+      practiceType: true,
+      avgConsultMinutes: true,
+      queueStatus: true,
+      roomNumber: true,
+      user: { select: { name: true } },
+      clinic: { select: { id: true, name: true, city: true, type: true } },
+      queues: {
+        where: { date: { gte: startOfToday, lt: endOfToday } },
+        orderBy: { date: 'asc' },
+        take: 1,
+        select: {
+          id: true,
+          status: true,
+          tokens: {
+            where: { status: { in: ['ACCEPTED', 'CALLED', 'IN_CONSULT'] } },
+            select: { id: true }
+          }
+        }
+      },
+      slots: {
+        where: { startTime: { gte: now, lt: endOfToday } },
+        orderBy: { startTime: 'asc' },
+        select: {
+          startTime: true,
+          capacity: true,
+          tokens: {
+            where: { status: { in: ['REQUESTED', 'ACCEPTED'] } },
+            select: { id: true }
+          }
+        }
+      }
+    },
     orderBy: { user: { name: 'asc' } }
   });
-  res.json({
-    success: true,
-    data: doctors.map((doctor) => ({
+
+  return doctors.map((doctor) => {
+    const queue = doctor.queues[0];
+    const currentQueueLength = queue?.tokens.length ?? 0;
+    const availableSlots = doctor.slots.map((slot) => ({
+      startTime: slot.startTime,
+      remaining: Math.max(0, slot.capacity - slot.tokens.length)
+    }));
+    return {
       id: doctor.id,
-      userId: doctor.userId,
+      doctorId: doctor.id,
       name: doctor.user.name,
+      specialty: doctor.specialty,
+      practiceType: doctor.practiceType,
+      clinic: doctor.clinic,
+      queueId: queue?.id ?? null,
+      slotsLeftToday: availableSlots.reduce((total, slot) => total + slot.remaining, 0),
+      nextAvailableSlot: availableSlots.find((slot) => slot.remaining > 0)?.startTime.toISOString() ?? null,
+      currentQueueLength,
+      estimatedWaitMinutes: currentQueueLength * doctor.avgConsultMinutes,
+      queueStatus: queue?.status ?? doctor.queueStatus,
       specialization: doctor.specialty,
       avgConsultationMinutes: doctor.avgConsultMinutes,
       clinicId: doctor.clinicId,
       clinicName: doctor.clinic.name,
-      roomNumber: doctor.roomNumber ?? '',
-      clinic: {
-        id: doctor.clinic.id,
-        name: doctor.clinic.name,
-        address: doctor.clinic.address
-      }
-    }))
+      roomNumber: doctor.roomNumber ?? ''
+    };
+  });
+}
+
+app.get('/api/v1/doctors', publicReadLimiter, asyncHandler(async (req, res) => {
+  const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+  const specialty = typeof req.query.specialty === 'string' ? req.query.specialty.trim() : '';
+  const clinicId = typeof req.query.clinicId === 'string' ? req.query.clinicId.trim() : '';
+  const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+  const specialtyTerms = specialty ? specialtiesForSearch(specialty) : undefined;
+  const data = await findPublicDoctors({
+    ...(name ? { user: { name: { contains: name, mode: 'insensitive' } } } : {}),
+    ...(clinicId ? { clinicId } : {}),
+    ...(specialtyTerms ? { specialty: { in: specialtyTerms, mode: 'insensitive' } } : {})
+  }, city);
+  res.json({ success: true, data });
+}));
+
+app.get('/api/v1/doctors/:doctorId', publicReadLimiter, asyncHandler(async (req, res) => {
+  const data = await findPublicDoctors({ id: req.params.doctorId });
+  if (!data.length) {
+    return res.status(404).json({ success: false, error: 'Doctor not found' });
+  }
+  return res.json({ success: true, data: data[0] });
+}));
+
+app.get('/api/v1/admin/pending', requireAuth, requireRole(Role.ADMIN), asyncHandler(async (_req, res) => {
+  const [clinics, doctors] = await Promise.all([
+    prisma.clinic.findMany({
+      where: { verificationStatus: VerificationStatus.PENDING },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        registrationNumber: true,
+        city: true,
+        verificationStatus: true
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]
+    }),
+    prisma.doctor.findMany({
+      where: { verificationStatus: VerificationStatus.PENDING },
+      select: {
+        id: true,
+        specialty: true,
+        practiceType: true,
+        medicalRegNumber: true,
+        verificationStatus: true,
+        user: { select: { name: true } },
+        queues: {
+          orderBy: [{ date: 'desc' }, { id: 'asc' }],
+          take: 1,
+          select: { id: true }
+        },
+        clinic: {
+          select: {
+            id: true,
+            name: true,
+            type: true,
+            registrationNumber: true,
+            city: true
+          }
+        }
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]
+    })
+  ]);
+  res.json({
+    success: true,
+    data: {
+      clinics,
+      doctors: doctors.map((doctor) => ({
+        id: doctor.id,
+        doctorId: doctor.id,
+        queueId: doctor.queues[0]?.id ?? null,
+        name: doctor.user.name,
+        specialty: doctor.specialty,
+        practiceType: doctor.practiceType,
+        city: doctor.clinic.city,
+        registrationNumber: doctor.medicalRegNumber,
+        medicalRegNumber: doctor.medicalRegNumber,
+        verificationStatus: doctor.verificationStatus,
+        clinic: doctor.clinic
+      }))
+    }
   });
 }));
+
+async function verifyRegistration(
+  model: 'clinic' | 'doctor',
+  id: string,
+  adminId: string,
+  approve: boolean,
+  reason?: string
+) {
+  const data = {
+    verificationStatus: approve ? VerificationStatus.VERIFIED : VerificationStatus.REJECTED,
+    verifiedById: adminId,
+    verifiedAt: new Date(),
+    rejectionReason: approve ? null : reason ?? null
+  };
+  if (model === 'clinic') {
+    return prisma.clinic.update({
+      where: { id },
+      data,
+      select: {
+        id: true,
+        verificationStatus: true,
+        verifiedById: true,
+        verifiedAt: true,
+        rejectionReason: true
+      }
+    });
+  }
+  return prisma.doctor.update({
+    where: { id },
+    data,
+    select: {
+      id: true,
+      verificationStatus: true,
+      verifiedById: true,
+      verifiedAt: true,
+      rejectionReason: true
+    }
+  });
+}
+
+for (const model of ['clinic', 'doctor'] as const) {
+  app.post(`/api/v1/admin/${model}s/:id/verify`, requireAuth, requireRole(Role.ADMIN), asyncHandler(async (req, res, next) => {
+    const parsed = verificationDecisionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: 'approve must be a boolean and reason must be at most 500 characters' });
+    }
+    const auth = req.auth;
+    if (!auth) {
+      return res.status(401).json({ success: false, error: 'Authentication required' });
+    }
+    try {
+      const data = await verifyRegistration(model, req.params.id, auth.userId, parsed.data.approve, parsed.data.reason);
+      return res.json({ success: true, data: { ...data, ...(model === 'doctor' ? { doctorId: data.id } : {}) } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        return res.status(404).json({ success: false, error: `${model === 'clinic' ? 'Clinic' : 'Doctor'} not found` });
+      }
+      return next(error);
+    }
+  }));
+}
 
 // 2. Doctor Availability Slots & Remaining count
 app.get('/api/v1/doctors/:doctorId/availability', requireAuth, requireRole(Role.PATIENT), asyncHandler(async (req, res) => {
@@ -283,6 +494,8 @@ app.get('/api/v1/doctors/:doctorId/availability', requireAuth, requireRole(Role.
   }));
   const doctorProfile = {
     id: doctor.id,
+    doctorId: doctor.id,
+    queueId: queue?.id ?? null,
     userId: doctor.userId,
     name: doctor.user.name,
     specialization: doctor.specialty,
