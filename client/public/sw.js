@@ -1,5 +1,11 @@
 // Service Worker for MediQueue PWA and Background Turn Notifications
-const CACHE_NAME = 'mediqueue-v1';
+const CACHE_NAME = 'mediqueue-v2';
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -11,14 +17,41 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys()
+      .then((cacheNames) => Promise.all(
+        cacheNames
+          .filter((cacheName) => cacheName.startsWith('mediqueue-') && cacheName !== CACHE_NAME)
+          .map((cacheName) => caches.delete(cacheName))
+      ))
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (event) => {
+  const requestUrl = new URL(event.request.url);
+
   // Let network handle API and websocket requests
-  if (event.request.url.includes('/api/') || event.request.url.includes('/socket.io/')) {
+  if (
+    requestUrl.origin !== self.location.origin ||
+    event.request.method !== 'GET' ||
+    requestUrl.pathname.startsWith('/api/') ||
+    requestUrl.pathname.startsWith('/socket.io/') ||
+    requestUrl.pathname.startsWith('/@vite/') ||
+    requestUrl.pathname.startsWith('/src/') ||
+    requestUrl.pathname.startsWith('/node_modules/')
+  ) {
     return;
   }
+
+  // Always use the latest HTML and styles/scripts so local edits and deployments stay in sync.
+  if (event.request.mode === 'navigate' || requestUrl.pathname.endsWith('.css') || requestUrl.pathname.endsWith('.js')) {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((response) => {
       return response || fetch(event.request);
