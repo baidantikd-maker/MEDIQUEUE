@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { QueueSnapshot } from '../types';
+import { getApiBase } from '../lib/api';
 
 let socket: Socket | null = null;
 
@@ -13,7 +14,7 @@ export function useQueueSocket(queueId: string | null, token?: string) {
     if (!queueId) return;
 
     if (!socket) {
-      socket = io('http://localhost:5000', {
+      socket = io(getApiBase(), {
         transports: ['websocket', 'polling'],
         reconnection: true,
         reconnectionAttempts: 10,

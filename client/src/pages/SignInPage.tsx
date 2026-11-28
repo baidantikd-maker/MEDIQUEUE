@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useQueue } from '../context/QueueContext';
 import { Role } from '../types/queue';
-import { createDoctorApplication, getDoctorApplications, verifyDoctorPassword } from '../data/doctorApplications';
+import { createDoctorApplication, signInDoctorAccount } from '../data/doctorApplications';
+import { apiRequest, setAuthToken } from '../lib/api';
 import { IndiaLocationFields } from '../components/IndiaLocationFields';
 import {
   Activity,
@@ -23,7 +24,18 @@ type AuthMode = 'sign-in' | 'sign-up';
 type PracticeType = 'hospital' | 'clinic' | 'both';
 
 export const SignInPage: React.FC = () => {
-  const { role: signedInRole, authStage, setRole, navigateTo, showToast, navigationMeta, setAuthStage } = useQueue();
+  const {
+    role: signedInRole,
+    authStage,
+    setRole,
+    setCurrentUser,
+    setSelectedDoctorId,
+    refreshData,
+    navigateTo,
+    showToast,
+    navigationMeta,
+    setAuthStage,
+  } = useQueue();
   const [mode, setMode] = useState<AuthMode>(
     navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in'
   );
@@ -40,6 +52,7 @@ export const SignInPage: React.FC = () => {
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [locationState, setLocationState] = useState('');
   const [locationCity, setLocationCity] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     setMode(navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in');
@@ -101,63 +114,112 @@ export const SignInPage: React.FC = () => {
       );
       return;
     }
-    if (mode === 'sign-up') {
-      if (role === 'PATIENT') {
-        try { localStorage.setItem('mediqueue_patient_location_v1', JSON.stringify({ state: locationState, city: locationCity })); } catch { /* Keep the current sign-in flow if storage is unavailable. */ }
+
+    setSubmitting(true);
+    try {
+      if (mode === 'sign-up') {
+        if (role === 'PATIENT') {
+          const res = await apiRequest<{ success: boolean; token: string; user: any; message: string }>(
+            '/api/v1/auth/patient/signup',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                fullName: fullName.trim(),
+                email: email.trim(),
+                phone: phone.trim(),
+                password,
+                state: locationState,
+                city: locationCity,
+              }),
+            }
+          );
+          setAuthToken(res.token);
+          setCurrentUser({ ...res.user, role: 'PATIENT' });
+          try {
+            localStorage.setItem('mediqueue_patient_location_v1', JSON.stringify({ state: locationState, city: locationCity }));
+          } catch {
+            // Keep the current sign-in flow if storage is unavailable.
+          }
+          setAuthStage('signed-in');
+          setRole('PATIENT');
+          await refreshData();
+          showToast('Account created', res.message || 'You can now find doctors and reserve a slot.', 'success');
+          navigateTo('doctors');
+          return;
+        }
+
+        const result = await createDoctorApplication({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          state: locationState,
+          city: locationCity,
+          registrationNumber: registrationNumber.trim(),
+          practiceType: practiceType!,
+          hospitalName: hospitalName.trim(),
+          clinicName: clinicName.trim(),
+        }, password);
+        if (!result.ok) {
+          showToast('Doctor application', result.message, 'warning');
+          return;
+        }
+        setAuthStage('registered');
+        showToast('Application submitted', result.message, 'success');
+        navigateTo('sign-in', { mode: 'sign-in', role: 'DOCTOR' });
+        return;
+      }
+
+      if (role === 'DOCTOR') {
+        const result = await signInDoctorAccount(email.trim(), password, locationState, locationCity);
+        if (!result.ok) {
+          showToast('Doctor sign-in', result.message, 'warning');
+          return;
+        }
+        setCurrentUser({ ...result.user, role: 'DOCTOR', doctorId: result.doctorId });
+        if (result.doctorId) {
+          setSelectedDoctorId(result.doctorId);
+        }
         setAuthStage('signed-in');
-        setRole('PATIENT');
-        showToast('Account created', 'You can now find doctors and reserve a slot.', 'success');
-        navigateTo('doctors');
+        setRole('DOCTOR');
+        await refreshData();
+        showToast('Signed in successfully', result.message, 'success');
+        navigateTo('doctor-dashboard');
         return;
       }
-      const result = await createDoctorApplication({
-        fullName: fullName.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        state: locationState,
-        city: locationCity,
-        registrationNumber: registrationNumber.trim(),
-        practiceType: practiceType!,
-        hospitalName: hospitalName.trim(),
-        clinicName: clinicName.trim(),
-      }, password);
-      if (!result.ok) {
-        showToast('Doctor application', result.message, 'warning');
-        return;
+
+      const res = await apiRequest<{ success: boolean; token: string; user: any; message: string }>(
+        '/api/v1/auth/patient/signin',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+            state: locationState,
+            city: locationCity,
+          }),
+        }
+      );
+      setAuthToken(res.token);
+      setCurrentUser({ ...res.user, role: 'PATIENT' });
+      try {
+        localStorage.setItem('mediqueue_patient_location_v1', JSON.stringify({ state: locationState, city: locationCity }));
+      } catch {
+        // Keep the current sign-in flow if storage is unavailable.
       }
-      setAuthStage('registered');
-      showToast('Application submitted', result.message, 'success');
-      navigateTo('sign-in', { mode: 'sign-in', role: 'DOCTOR' });
-      return;
+      setAuthStage('signed-in');
+      setRole('PATIENT');
+      await refreshData();
+      showToast('Signed in successfully', 'You can now find doctors and reserve a slot.', 'success');
+      navigateTo('doctors');
+    } catch (err) {
+      showToast(
+        mode === 'sign-up' ? 'Sign-up failed' : 'Sign-in failed',
+        err instanceof Error ? err.message : 'Please check your details and try again.',
+        'warning'
+      );
+    } finally {
+      setSubmitting(false);
     }
-    if (role === 'DOCTOR') {
-      const application = getDoctorApplications().find((item) => item.email.toLowerCase() === email.trim().toLowerCase());
-      if (!application || application.status === 'PENDING') {
-        showToast('Doctor approval required', application ? 'Your application is awaiting admin review.' : 'Submit a doctor application before signing in.', 'warning');
-        return;
-      }
-      if (application.status === 'REJECTED') {
-        showToast('Application rejected', 'Your application was rejected. Contact the clinic administrator for more information.', 'warning');
-        return;
-      }
-      if (!await verifyDoctorPassword(application, password)) {
-        showToast('Sign-in failed', 'Check your email and password, then try again.', 'warning');
-        return;
-      }
-    }
-    if (role === 'PATIENT') {
-      try { localStorage.setItem('mediqueue_patient_location_v1', JSON.stringify({ state: locationState, city: locationCity })); } catch { /* Keep the current sign-in flow if storage is unavailable. */ }
-    }
-    setAuthStage('signed-in');
-    setRole(role);
-    showToast(
-      'Signed in successfully',
-      role === 'DOCTOR'
-        ? 'Your consultation dashboard is ready.'
-        : 'You can now find doctors and reserve a slot.',
-      'success'
-    );
-    navigateTo(role === 'DOCTOR' ? 'doctor-dashboard' : 'doctors');
   };
 
   return (
@@ -459,9 +521,10 @@ export const SignInPage: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2"
+              disabled={submitting}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2"
             >
-              {mode === 'sign-in' ? 'Sign In' : 'Create Account'}
+              {submitting ? 'Please wait...' : mode === 'sign-in' ? 'Sign In' : 'Create Account'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>

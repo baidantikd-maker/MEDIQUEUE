@@ -1,17 +1,27 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { io, Socket } from 'socket.io-client';
 import { Doctor, Slot, QueueEntry, QueueEventLog, Role, QueueState } from '../types/queue';
 import { endLocalAdminSession } from '../data/doctorApplications';
+import {
+  apiRequest,
+  clearAuthSession,
+  getApiBase,
+  getAuthToken,
+  getStoredAuthUser,
+  setStoredAuthUser,
+  StoredAuthUser,
+} from '../lib/api';
 
-export type PageId = 
+export type PageId =
   | 'home'
   | 'sign-in'
   | 'admin'
-  | 'doctors' 
-  | 'booking' 
-  | 'live-queue' 
-  | 'doctor-dashboard' 
-  | 'receptionist' 
-  | 'waiting-room-tv' 
+  | 'doctors'
+  | 'booking'
+  | 'live-queue'
+  | 'doctor-dashboard'
+  | 'receptionist'
+  | 'waiting-room-tv'
   | 'my-tokens';
 
 export type AuthStage = 'guest' | 'registered' | 'signed-in';
@@ -43,9 +53,19 @@ interface ToastMessage {
   type: 'success' | 'info' | 'warning' | 'alert';
 }
 
+interface BootstrapPayload {
+  doctors: Doctor[];
+  slots: Slot[];
+  entries: QueueEntry[];
+  logs: QueueEventLog[];
+  queueStates: Record<string, QueueState>;
+}
+
 interface QueueContextType {
   role: Role;
   setRole: (role: Role) => void;
+  currentUser: StoredAuthUser | null;
+  setCurrentUser: (user: StoredAuthUser | null) => void;
   signOut: () => void;
   activePage: PageId;
   navigateTo: (page: PageId, meta?: any) => void;
@@ -54,7 +74,7 @@ interface QueueContextType {
   setAuthStage: (stage: AuthStage) => void;
   navigateWithAuth: (page: PageId) => void;
   goToDoctors: () => void;
-  
+
   doctors: Doctor[];
   selectedDoctor: Doctor | null;
   setSelectedDoctorId: (id: string) => void;
@@ -62,22 +82,23 @@ interface QueueContextType {
   queueEntries: QueueEntry[];
   logs: QueueEventLog[];
   queueState: QueueState;
-  
+  refreshData: () => Promise<void>;
+
   // User active booking
   activeToken: string | null;
   userBookedToken: string | null;
   userTokens: QueueEntry[];
   userActiveEntry: QueueEntry | null;
-  
+
   // Actions
   bookSlot: (payload: BookingPayload) => Promise<QueueEntry>;
-  addWalkIn: (payload: WalkInPayload) => QueueEntry;
-  callNextPatient: (doctorId?: string) => void;
-  completeCurrentPatient: (doctorId?: string) => void;
-  skipPatient: (entryId: string) => void;
-  togglePauseQueue: (doctorId?: string) => void;
-  updateDoctorAvgTime: (doctorId: string, minutes: number) => void;
-  
+  addWalkIn: (payload: WalkInPayload) => Promise<QueueEntry>;
+  callNextPatient: (doctorId?: string) => Promise<void>;
+  completeCurrentPatient: (doctorId?: string) => Promise<void>;
+  skipPatient: (entryId: string) => Promise<void>;
+  togglePauseQueue: (doctorId?: string) => Promise<void>;
+  updateDoctorAvgTime: (doctorId: string, minutes: number) => Promise<void>;
+
   // Toast notifications
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
@@ -92,8 +113,7 @@ export const playMedicalChime = () => {
   try {
     const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
     const now = ctx.currentTime;
-    
-    // Primary harmonic chime (Two pleasant bells: E5 -> B5)
+
     const osc1 = ctx.createOscillator();
     const gain1 = ctx.createGain();
     osc1.type = 'sine';
@@ -103,16 +123,17 @@ export const playMedicalChime = () => {
     gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
     osc1.connect(gain1);
     gain1.connect(ctx.destination);
-    
+
     osc1.start(now);
     osc1.stop(now + 0.9);
-  } catch (e) {
+  } catch {
     // Audio might be blocked without initial gesture
   }
 };
 
 const AUTH_STORAGE_KEY = 'mediqueue_auth_stage_v1';
 const ROLE_STORAGE_KEY = 'mediqueue_role_v1';
+const BOOKED_TOKEN_KEY = 'mediqueue_booked_token_v1';
 
 const getInitialRole = (): Role => {
   try {
@@ -136,8 +157,17 @@ const getInitialAuthStage = (): AuthStage => {
   return 'guest';
 };
 
+const getInitialBookedToken = (): string | null => {
+  try {
+    return localStorage.getItem(BOOKED_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+};
+
 export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [role, setRoleState] = useState<Role>(getInitialRole);
+  const [currentUser, setCurrentUserState] = useState<StoredAuthUser | null>(getStoredAuthUser);
   const [activePage, setActivePage] = useState<PageId>('home');
   const [navigationMeta, setNavigationMeta] = useState<any>(null);
   const [authStage, setAuthStageState] = useState<AuthStage>(getInitialAuthStage);
@@ -150,61 +180,16 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [selectedDoctorId, setSelectedDoctorIdState] = useState<string>('');
   const [slots, setSlots] = useState<Slot[]>([]);
   const [queueEntries, setQueueEntries] = useState<QueueEntry[]>([]);
-  const [queueState, setQueueState] = useState<QueueState>('ACTIVE');
-  const [activeToken, setActiveToken] = useState<string | null>(null);
-  const [userBookedToken, setUserBookedToken] = useState<string | null>(null);
-  
+  const [queueStates, setQueueStates] = useState<Record<string, QueueState>>({});
+  const [activeToken, setActiveToken] = useState<string | null>(getInitialBookedToken);
+  const [userBookedToken, setUserBookedToken] = useState<string | null>(getInitialBookedToken);
+  const [patientTokens, setPatientTokens] = useState<QueueEntry[]>([]);
+
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [logs, setLogs] = useState<QueueEventLog[]>([]);
 
   const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) ?? doctors[0] ?? null;
-
-  // Helper to re-calculate queue positions and ETAs according to PRD:
-  // ETA = Patients Ahead × Average Consultation Duration
-  const recalculateQueue = useCallback((entries: QueueEntry[], currentDoctors: Doctor[]): QueueEntry[] => {
-    return entries.map(entry => {
-      const doc = currentDoctors.find(d => d.id === entry.doctorId);
-      const avgMinutes = doc?.avgConsultationMinutes ?? 0;
-
-      if (entry.status === 'COMPLETED' || entry.status === 'SKIPPED' || entry.status === 'CANCELLED') {
-        return {
-          ...entry,
-          position: 0,
-          patientsAhead: 0,
-          estimatedWaitMinutes: 0
-        };
-      }
-
-      if (entry.status === 'IN_PROGRESS') {
-        return {
-          ...entry,
-          position: 0,
-          patientsAhead: 0,
-          estimatedWaitMinutes: 0
-        };
-      }
-
-      // Count waiting or called patients ahead in same doctor's queue
-      const doctorEntries = entries.filter(e => e.doctorId === entry.doctorId);
-      const activeWaiting = doctorEntries.filter(e => e.status === 'WAITING' || e.status === 'CALLED');
-      const indexInWaiting = activeWaiting.findIndex(e => e.id === entry.id);
-
-      if (indexInWaiting === -1) {
-        return entry;
-      }
-
-      const position = indexInWaiting + 1;
-      const patientsAhead = indexInWaiting;
-      const estimatedWaitMinutes = patientsAhead * avgMinutes;
-
-      return {
-        ...entry,
-        position,
-        patientsAhead,
-        estimatedWaitMinutes
-      };
-    });
-  }, []);
+  const queueState: QueueState = (selectedDoctor && queueStates[selectedDoctor.id]) || 'ACTIVE';
 
   const showToast = useCallback((title: string, message: string, type: ToastMessage['type'] = 'info') => {
     const id = Math.random().toString(36).substring(2, 9);
@@ -216,6 +201,114 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const dismissToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
+
+  const applyBootstrap = useCallback((data: BootstrapPayload) => {
+    setDoctors(data.doctors || []);
+    setSlots(data.slots || []);
+    setQueueEntries(data.entries || []);
+    setLogs(data.logs || []);
+    setQueueStates(data.queueStates || {});
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ success: boolean; data: BootstrapPayload }>('/api/v1/bootstrap');
+      if (res.success && res.data) {
+        applyBootstrap(res.data);
+      }
+
+      if (getAuthToken() && roleRef.current === 'PATIENT') {
+        const tokenRes = await apiRequest<{ success: boolean; data: QueueEntry[] }>('/api/v1/patients/me/tokens');
+        if (tokenRes.success) {
+          setPatientTokens(tokenRes.data || []);
+          const latestActive = (tokenRes.data || []).find(
+            (e) => e.status === 'WAITING' || e.status === 'CALLED' || e.status === 'IN_PROGRESS'
+          );
+          if (latestActive) {
+            setActiveToken(latestActive.token);
+            setUserBookedToken(latestActive.token);
+          }
+        }
+      }
+    } catch {
+      // Backend or Supabase may not be configured yet; leave state gracefully empty
+    }
+  }, [applyBootstrap]);
+
+  // Initial hydration + session restore + Socket.IO real-time sync
+  useEffect(() => {
+    let mounted = true;
+    let socket: Socket | null = null;
+
+    const init = async () => {
+      const token = getAuthToken();
+      if (token) {
+        try {
+          const me = await apiRequest<{ success: boolean; role: Role; doctorId?: string; user: any }>('/api/v1/auth/me');
+          if (mounted && me.success) {
+            const authUser: StoredAuthUser = {
+              id: me.user.id,
+              fullName: me.user.fullName,
+              name: me.user.name,
+              email: me.user.email,
+              phone: me.user.phone,
+              state: me.user.state,
+              city: me.user.city,
+              role: me.role as StoredAuthUser['role'],
+              doctorId: me.doctorId,
+            };
+            setCurrentUserState(authUser);
+            setStoredAuthUser(authUser);
+            setRoleState(me.role);
+            roleRef.current = me.role;
+            setAuthStageState('signed-in');
+            authStageRef.current = 'signed-in';
+            if (me.role === 'DOCTOR' && me.doctorId) {
+              setSelectedDoctorIdState(me.doctorId);
+            }
+          }
+        } catch {
+          if (mounted) {
+            clearAuthSession();
+            setCurrentUserState(null);
+            setAuthStageState('guest');
+            setRoleState('PATIENT');
+            localStorage.removeItem(AUTH_STORAGE_KEY);
+            localStorage.removeItem(ROLE_STORAGE_KEY);
+          }
+        }
+      }
+
+      if (mounted) {
+        await refreshData();
+      }
+    };
+
+    init();
+
+    socket = io(getApiBase(), {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+    });
+
+    socket.on('queue:bootstrap', (data: BootstrapPayload) => {
+      if (mounted && data) {
+        applyBootstrap(data);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      socket?.disconnect();
+    };
+  }, [applyBootstrap, refreshData]);
+
+  const setCurrentUser = useCallback((user: StoredAuthUser | null) => {
+    setCurrentUserState(user);
+    setStoredAuthUser(user);
   }, []);
 
   const navigateTo = useCallback((page: PageId, meta?: any) => {
@@ -301,6 +394,8 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setActivePage('doctor-dashboard');
     } else if (newRole === 'RECEPTIONIST') {
       setActivePage('receptionist');
+    } else if (newRole === 'ADMIN') {
+      setActivePage('admin');
     } else {
       if (activePage === 'doctor-dashboard' || activePage === 'receptionist') {
         setActivePage('doctors');
@@ -313,329 +408,192 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     authStageRef.current = 'guest';
     setRoleState('PATIENT');
     setAuthStageState('guest');
+    setCurrentUserState(null);
+    setPatientTokens([]);
+    setActiveToken(null);
+    setUserBookedToken(null);
     setActivePage('home');
     setNavigationMeta(null);
     endLocalAdminSession();
+    clearAuthSession();
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
       localStorage.removeItem(ROLE_STORAGE_KEY);
+      localStorage.removeItem(BOOKED_TOKEN_KEY);
     } catch {
       // The current app session is still cleared in memory.
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  // Book an appointment slot
+  // Book an appointment slot via Supabase backend
   const bookSlot = async (payload: BookingPayload): Promise<QueueEntry> => {
     const doctor = doctors.find(d => d.id === payload.doctorId);
     const slot = slots.find(s => s.id === payload.slotId);
     if (!doctor || !slot) throw new Error('Select an available doctor and appointment slot.');
 
-    // Generate the next available sequential booking token.
-    const usedTokens = new Set(queueEntries.map(e => e.token));
-    const highestToken = Math.max(
-      0,
-      ...queueEntries.map(e => Number(e.token.replace(/^A-/, ''))).filter(n => Number.isFinite(n))
+    const res = await apiRequest<{ success: boolean; booking: { entry: QueueEntry; token: string } }>(
+      '/api/v1/bookings',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          slotId: payload.slotId,
+          doctorId: payload.doctorId,
+          patientName: payload.patientName,
+          patientPhone: payload.patientPhone,
+          patientAge: payload.patientAge,
+          patientGender: payload.patientGender,
+          reason: payload.reason,
+        }),
+      }
     );
-    let nextNum = highestToken + 1;
-    let token = `A-${String(nextNum).padStart(3, '0')}`;
-    while (usedTokens.has(token)) {
-      nextNum += 1;
-      token = `A-${String(nextNum).padStart(3, '0')}`;
+
+    const newEntry = res.booking.entry;
+    setActiveToken(newEntry.token);
+    setUserBookedToken(newEntry.token);
+    try {
+      localStorage.setItem(BOOKED_TOKEN_KEY, newEntry.token);
+    } catch {
+      // Ignore storage error
     }
 
-    const newEntry: QueueEntry = {
-      id: `q-${Date.now()}`,
-      token,
-      patientName: payload.patientName,
-      patientPhone: payload.patientPhone,
-      patientAge: payload.patientAge,
-      patientGender: payload.patientGender,
-      reason: payload.reason,
-      doctorId: payload.doctorId,
-      slotId: payload.slotId,
-      slotTime: slot.time,
-      entryType: 'BOOKED',
-      position: 1,
-      patientsAhead: 0,
-      estimatedWaitMinutes: 0,
-      status: 'WAITING',
-      joinedAt: new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date()),
-    };
-
-    // Decrement slot capacity
-    setSlots(prev => prev.map(s => {
-      if (s.id === payload.slotId) {
-        const newBooked = s.bookedCount + 1;
-        return {
-          ...s,
-          bookedCount: newBooked,
-          status: newBooked >= s.capacity ? 'FULL' : newBooked >= s.capacity - 1 ? 'ALMOST_FULL' : 'AVAILABLE'
-        };
-      }
-      return s;
-    }));
-
-    // Update doctor remaining slots
-    setDoctors(prev => prev.map(d => {
-      if (d.id === payload.doctorId) {
-        return { ...d, remainingSlots: Math.max(0, d.remainingSlots - 1) };
-      }
-      return d;
-    }));
-
-    const updatedQueue = recalculateQueue([...queueEntries, newEntry], doctors);
-    setQueueEntries(updatedQueue);
-    setActiveToken(token);
-    setUserBookedToken(token);
-
-    const log: QueueEventLog = {
-      id: `log-${Date.now()}`,
-      timestamp: newEntry.joinedAt,
-      message: `Token ${token} booked by ${payload.patientName} for ${doctor.name}`,
-      type: 'info',
-      token
-    };
-    setLogs(prev => [log, ...prev]);
-
-    showToast('Booking Confirmed!', `Digital Token ${token} generated. Welcome to the live queue!`, 'success');
+    await refreshData();
+    showToast('Booking Confirmed!', `Digital Token ${newEntry.token} generated. Welcome to the live queue!`, 'success');
     return newEntry;
   };
 
-  // Receptionist adds walk-in patient
-  const addWalkIn = (payload: WalkInPayload): QueueEntry => {
-    const existingWalkIns = queueEntries.filter(e => e.entryType === 'WALK_IN');
-    const token = `W-${String(existingWalkIns.length + 1).padStart(3, '0')}`;
+  // Receptionist adds walk-in patient via Supabase backend
+  const addWalkIn = async (payload: WalkInPayload): Promise<QueueEntry> => {
+    const targetDocId = payload.doctorId || selectedDoctor?.id;
+    if (!targetDocId) throw new Error('Select a doctor first.');
 
-    const newEntry: QueueEntry = {
-      id: `q-${Date.now()}`,
-      token,
-      patientName: `${payload.patientName} (Walk-in)`,
-      patientPhone: payload.patientPhone,
-      patientAge: payload.patientAge,
-      patientGender: payload.patientGender,
-      reason: payload.reason || 'General Consultation',
-      doctorId: payload.doctorId,
-      slotTime: 'Walk-in Queue',
-      entryType: 'WALK_IN',
-      position: 1,
-      patientsAhead: 0,
-      estimatedWaitMinutes: 0,
-      status: 'WAITING',
-      joinedAt: new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date())
-    };
+    const res = await apiRequest<{ success: boolean; entry: QueueEntry }>(
+      `/api/v1/queues/${targetDocId}/walk-ins`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          patientName: payload.patientName,
+          patientPhone: payload.patientPhone,
+          patientAge: payload.patientAge,
+          patientGender: payload.patientGender,
+          reason: payload.reason || 'General Consultation',
+          priority: payload.priority,
+        }),
+      }
+    );
 
-    let newQueue: QueueEntry[];
-    if (payload.priority) {
-      // Priority insert right behind currently active patient
-      const inProgressIdx = queueEntries.findIndex(e => e.status === 'IN_PROGRESS' || e.status === 'CALLED');
-      const insertAt = inProgressIdx >= 0 ? inProgressIdx + 1 : 0;
-      newQueue = [...queueEntries];
-      newQueue.splice(insertAt, 0, newEntry);
-    } else {
-      newQueue = [...queueEntries, newEntry];
-    }
-
-    const updated = recalculateQueue(newQueue, doctors);
-    setQueueEntries(updated);
-
-    const log: QueueEventLog = {
-      id: `log-${Date.now()}`,
-      timestamp: newEntry.joinedAt,
-      message: `Walk-in token ${token} issued to ${payload.patientName}`,
-      type: 'walkin',
-      token
-    };
-    setLogs(prev => [log, ...prev]);
-
-    showToast('Walk-in Token Created', `Token ${token} added to live queue.`, 'info');
-    return newEntry;
+    await refreshData();
+    showToast('Walk-in Token Created', `Token ${res.entry.token} added to live queue.`, 'info');
+    return res.entry;
   };
 
   // Call Next Patient (Doctor action)
-  const callNextPatient = (doctorId: string = selectedDoctorId) => {
+  const callNextPatient = async (doctorId: string = selectedDoctor?.id || '') => {
     const doctor = doctors.find(d => d.id === doctorId);
     if (!doctor) return;
-    const timeStr = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date());
 
-    setQueueEntries(prev => {
-      // Find current in progress or called patient to mark completed
-      const nextQueue = prev.map(entry => {
-        if (entry.doctorId === doctorId && (entry.status === 'IN_PROGRESS' || entry.status === 'CALLED')) {
-          return {
-            ...entry,
-            status: 'COMPLETED' as const,
-            completedAt: timeStr
-          };
-        }
-        return entry;
-      });
-
-      // Find first WAITING patient for this doctor
-      const nextWaitingIndex = nextQueue.findIndex(e => e.doctorId === doctorId && e.status === 'WAITING');
-
-      if (nextWaitingIndex !== -1) {
-        nextQueue[nextWaitingIndex] = {
-          ...nextQueue[nextWaitingIndex],
-          status: 'CALLED',
-          calledAt: timeStr
-        };
-
-        const calledToken = nextQueue[nextWaitingIndex].token;
-        const patientName = nextQueue[nextWaitingIndex].patientName;
-
-        // Play alert chime
+    try {
+      const res = await apiRequest<{ success: boolean; entry?: QueueEntry; error?: string }>(
+        `/api/v1/queues/${doctorId}/call-next`,
+        { method: 'POST' }
+      );
+      if (res.success && res.entry) {
         playMedicalChime();
-
-        // Turn Alert Notification
         showToast(
           '🔔 Patient Called!',
-          `Token ${calledToken} (${patientName}) called into ${doctor.roomNumber}`,
+          `Token ${res.entry.token} (${res.entry.patientName}) called into ${doctor.roomNumber}`,
           'alert'
         );
-
-        setLogs(l => [
-          {
-            id: `log-${Date.now()}`,
-            timestamp: timeStr,
-            message: `Token ${calledToken} called into ${doctor.roomNumber}`,
-            type: 'call',
-            token: calledToken
-          },
-          ...l
-        ]);
-      } else {
-        showToast('Queue Clear', 'No more waiting patients in this queue.', 'info');
       }
-
-      return recalculateQueue(nextQueue, doctors);
-    });
+      await refreshData();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'No more waiting patients in this queue.';
+      showToast('Queue Notice', message, 'info');
+    }
   };
 
   // Complete current consultation
-  const completeCurrentPatient = (doctorId: string = selectedDoctorId) => {
-    const timeStr = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date());
-
-    setQueueEntries(prev => {
-      let completedToken = '';
-      const updated = prev.map(e => {
-        if (e.doctorId === doctorId && (e.status === 'IN_PROGRESS' || e.status === 'CALLED')) {
-          completedToken = e.token;
-          return {
-            ...e,
-            status: 'COMPLETED' as const,
-            completedAt: timeStr
-          };
-        }
-        return e;
-      });
-
-      if (completedToken) {
-        showToast('Consultation Complete', `Token ${completedToken} marked completed.`, 'success');
-        setLogs(l => [
-          {
-            id: `log-${Date.now()}`,
-            timestamp: timeStr,
-            message: `Consultation completed for Token ${completedToken}`,
-            type: 'complete',
-            token: completedToken
-          },
-          ...l
-        ]);
-      }
-      return recalculateQueue(updated, doctors);
-    });
+  const completeCurrentPatient = async (doctorId: string = selectedDoctor?.id || '') => {
+    if (!doctorId) return;
+    try {
+      await apiRequest(`/api/v1/queues/${doctorId}/complete-current`, { method: 'POST' });
+      await refreshData();
+      showToast('Consultation Complete', 'Current consultation marked completed.', 'success');
+    } catch (err) {
+      showToast('Error', err instanceof Error ? err.message : 'Could not complete consultation.', 'warning');
+    }
   };
 
   // Skip Patient (No-show)
-  const skipPatient = (entryId: string) => {
-    const timeStr = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date());
-
-    setQueueEntries(prev => {
-      let skippedToken = '';
-      const updated = prev.map(e => {
-        if (e.id === entryId) {
-          skippedToken = e.token;
-          return {
-            ...e,
-            status: 'SKIPPED' as const,
-            completedAt: timeStr
-          };
-        }
-        return e;
+  const skipPatient = async (entryId: string) => {
+    try {
+      const res = await apiRequest<{ success: boolean; token?: string }>(`/api/v1/entries/${entryId}/skip`, {
+        method: 'POST',
       });
-
-      showToast('Patient Skipped', `Token ${skippedToken} marked as absent / skipped.`, 'warning');
-      setLogs(l => [
-        {
-          id: `log-${Date.now()}`,
-          timestamp: timeStr,
-          message: `Token ${skippedToken} skipped by doctor.`,
-          type: 'skip',
-          token: skippedToken
-        },
-        ...l
-      ]);
-
-      return recalculateQueue(updated, doctors);
-    });
+      await refreshData();
+      showToast('Patient Skipped', `Token ${res.token || ''} marked as absent / skipped.`, 'warning');
+    } catch (err) {
+      showToast('Error', err instanceof Error ? err.message : 'Could not skip patient.', 'warning');
+    }
   };
 
   // Toggle Pause/Resume Queue
-  const togglePauseQueue = (doctorId: string = selectedDoctorId) => {
+  const togglePauseQueue = async (doctorId: string = selectedDoctor?.id || '') => {
     const doctor = doctors.find(d => d.id === doctorId);
     if (!doctor) return;
-    const newState = queueState === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
-    setQueueState(newState);
+    const current = queueStates[doctorId] || 'ACTIVE';
+    const nextPaused = current === 'ACTIVE';
 
-    const timeStr = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date());
-    const msg = newState === 'PAUSED' 
-      ? `Queue temporarily paused by ${doctor.name}. Consultations on hold.`
-      : `Queue resumed by ${doctor.name}. Consultations in progress.`;
-
-    showToast(
-      newState === 'PAUSED' ? '⏸ Queue Paused' : '▶ Queue Resumed',
-      msg,
-      newState === 'PAUSED' ? 'warning' : 'success'
-    );
-
-    setLogs(l => [
-      {
-        id: `log-${Date.now()}`,
-        timestamp: timeStr,
-        message: msg,
-        type: 'pause'
-      },
-      ...l
-    ]);
+    try {
+      await apiRequest(`/api/v1/queues/${doctorId}/pause`, {
+        method: 'POST',
+        body: JSON.stringify({ paused: nextPaused }),
+      });
+      await refreshData();
+      showToast(
+        nextPaused ? '⏸ Queue Paused' : '▶ Queue Resumed',
+        nextPaused
+          ? `Queue temporarily paused by ${doctor.name}. Consultations on hold.`
+          : `Queue resumed by ${doctor.name}. Consultations in progress.`,
+        nextPaused ? 'warning' : 'success'
+      );
+    } catch (err) {
+      showToast('Error', err instanceof Error ? err.message : 'Could not update queue state.', 'warning');
+    }
   };
 
   // Dynamic ETA reconfiguration: update doctor's avg consultation time
-  const updateDoctorAvgTime = (doctorId: string, minutes: number) => {
-    setDoctors(prev => {
-      const updated = prev.map(d => d.id === doctorId ? { ...d, avgConsultationMinutes: minutes } : d);
-      setQueueEntries(q => recalculateQueue(q, updated));
-      return updated;
-    });
-
-    showToast(
-      'ETA Recalculated Dynamically',
-      `Average consultation time set to ${minutes} mins. All patient wait-times updated.`,
-      'info'
-    );
+  const updateDoctorAvgTime = async (doctorId: string, minutes: number) => {
+    try {
+      await apiRequest(`/api/v1/doctors/${doctorId}/avg-time`, {
+        method: 'PATCH',
+        body: JSON.stringify({ minutes }),
+      });
+      await refreshData();
+      showToast(
+        'ETA Recalculated Dynamically',
+        `Average consultation time set to ${minutes} mins. All patient wait-times updated.`,
+        'info'
+      );
+    } catch (err) {
+      showToast('Error', err instanceof Error ? err.message : 'Could not update consultation time.', 'warning');
+    }
   };
 
-  // Check user active entry
   const userActiveEntry = queueEntries.find(e => e.token === activeToken) || null;
-  const userTokens = userBookedToken
-    ? queueEntries.filter(e => e.token === userBookedToken)
-    : [];
+  const userTokens = patientTokens.length > 0
+    ? patientTokens
+    : userBookedToken
+      ? queueEntries.filter(e => e.token === userBookedToken)
+      : [];
 
   return (
     <QueueContext.Provider
       value={{
         role,
         setRole,
+        currentUser,
+        setCurrentUser,
         signOut,
         activePage,
         navigateTo,
@@ -651,6 +609,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         queueEntries,
         logs,
         queueState,
+        refreshData,
         activeToken,
         userBookedToken,
         userTokens,

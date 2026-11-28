@@ -44,12 +44,12 @@ export const ReceptionistPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [doctorFilter, setDoctorFilter] = useState<string>('ALL');
 
-  const handleCreateWalkIn = (e: React.FormEvent) => {
+  const handleCreateWalkIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patientName.trim()) return;
 
-    const newEntry = addWalkIn({
-      doctorId: targetDoctorId,
+    const newEntry = await addWalkIn({
+      doctorId: targetDoctorId || selectedDoctor?.id || '',
       patientName,
       patientPhone: patientPhone.trim(),
       patientAge: patientAge ? Number(patientAge) : undefined,
