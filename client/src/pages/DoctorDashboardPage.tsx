@@ -30,17 +30,7 @@ export const DoctorDashboardPage: React.FC = () => {
     navigateTo
   } = useQueue();
 
-  const [consultationNotes, setConsultationNotes] = useState<string>('');
-
-  if (!selectedDoctor) {
-    return (
-      <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
-        <UserCheck className="mb-4 h-10 w-10 text-slate-400" />
-        <h1 className="text-2xl font-bold text-slate-900">Doctor profile not configured</h1>
-        <p className="mt-2 text-sm text-slate-600">A doctor profile must be connected before this queue can be managed.</p>
-      </div>
-    );
-  }
+  const [consultationNotes, setConsultationNotes] = useState<string>('Patient reports mild hypertension. BP 134/86. Prescribed refill.');
 
   // Doctor's queue
   const docQueue = queueEntries.filter(e => e.doctorId === selectedDoctor.id);

@@ -35,7 +35,7 @@ export interface Slot {
 
 export interface QueueEntry {
   id: string;
-  token: string;
+  token: string; // e.g. "A-024" or "W-005"
   patientId?: string;
   patientName: string;
   patientPhone: string;

@@ -11,154 +11,154 @@ enum Role {
   PATIENT
   DOCTOR
   RECEPTIONIST
+  ADMIN
 }
 
-enum SlotStatus {
-  OPEN
-  FULL
-  CANCELLED
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
 }
 
-enum BookingStatus {
-  CONFIRMED
+enum ClinicType {
+  CLINIC
+  HOSPITAL
+  NURSING_HOME
+}
+
+enum TokenType {
+  BOOKED
+  WALKIN
+}
+
+enum TokenStatus {
+  REQUESTED
+  ACCEPTED
+  CALLED
+  IN_CONSULT
+  DONE
+  REJECTED
+  SKIPPED
   CANCELLED
-  COMPLETED
 }
 
 enum QueueStatus {
   ACTIVE
   PAUSED
-  CLOSED
-}
-
-enum EntryType {
-  BOOKED
-  WALK_IN
-}
-
-enum EntryStatus {
-  WAITING
-  CALLED
-  IN_PROGRESS
-  SKIPPED
-  COMPLETED
-  CANCELLED
 }
 
 model User {
-  id              String          @id @default(uuid())
-  name            String
-  phone           String?         @unique
-  email           String?         @unique
-  role            Role            @default(PATIENT)
-  createdAt       DateTime        @default(now())
-  patientProfile  PatientProfile?
-  doctorProfile   DoctorProfile?
-}
-
-model PatientProfile {
-  id              String          @id @default(uuid())
-  userId          String          @unique
-  user            User            @relation(fields: [userId], references: [id])
-  bookings        Booking[]
-  queueEntries    QueueEntry[]
-}
-
-model DoctorProfile {
-  id                      String             @id @default(uuid())
-  userId                  String             @unique
-  specialization          String
-  avgConsultationMinutes  Int                @default(10)
-  user                    User               @relation(fields: [userId], references: [id])
-  doctorClinics           DoctorClinic[]
-  availabilitySlots       AvailabilitySlot[]
-  queues                  Queue[]
+  id           String   @id @default(uuid())
+  name         String
+  phone        String?  @unique
+  email        String?  @unique
+  passwordHash String?
+  role         Role
+  clinicId     String?
+  clinic       Clinic?  @relation("ClinicReceptionists", fields: [clinicId], references: [id])
+  doctor       Doctor?
+  tokens       Token[]  @relation("PatientTokens")
+  verifiedClinics Clinic[] @relation("ClinicVerifier")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model Clinic {
-  id                String             @id @default(uuid())
-  name              String
-  address           String
-  phone             String?
-  doctorClinics     DoctorClinic[]
-  availabilitySlots AvailabilitySlot[]
-  queues            Queue[]
+  id                 String             @id @default(uuid())
+  name               String
+  type               ClinicType
+  registrationNumber String             @unique
+  address            String
+  verificationStatus VerificationStatus  @default(PENDING)
+  autoAccept         Boolean             @default(true)
+  verifiedById       String?
+  verifiedBy         User?              @relation("ClinicVerifier", fields: [verifiedById], references: [id])
+  verifiedAt         DateTime?
+  rejectionReason    String?
+  doctors            Doctor[]
+  queues             Queue[]
+  receptionists      User[]             @relation("ClinicReceptionists")
+  slots              Slot[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 }
 
-model DoctorClinic {
-  id        String        @id @default(uuid())
+model Doctor {
+  id                 String             @id @default(uuid())
+  userId             String             @unique
+  user               User               @relation(fields: [userId], references: [id])
+  clinicId           String
+  clinic             Clinic             @relation(fields: [clinicId], references: [id])
+  specialty          String
+  medicalRegNumber   String             @unique
+  verificationStatus VerificationStatus  @default(PENDING)
+  avgConsultMinutes  Int                @default(10)
+  queueStatus        QueueStatus        @default(ACTIVE)
+  roomNumber         String?
+  slots              Slot[]
+  queues             Queue[]
+  tokens             Token[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+}
+
+model Slot {
+  id        String   @id @default(uuid())
   doctorId  String
+  doctor    Doctor   @relation(fields: [doctorId], references: [id])
   clinicId  String
-  doctor    DoctorProfile @relation(fields: [doctorId], references: [id])
-  clinic    Clinic        @relation(fields: [clinicId], references: [id])
+  clinic    Clinic   @relation(fields: [clinicId], references: [id])
+  date      DateTime
+  startTime DateTime
+  endTime   DateTime
+  capacity  Int      @default(10)
+  tokens    Token[]
 
-  @@unique([doctorId, clinicId])
-}
-
-model AvailabilitySlot {
-  id          String        @id @default(uuid())
-  doctorId    String
-  clinicId    String
-  startsAt    DateTime
-  endsAt      DateTime
-  capacity    Int           @default(10)
-  bookedCount Int           @default(0)
-  status      SlotStatus    @default(OPEN)
-  doctor      DoctorProfile @relation(fields: [doctorId], references: [id])
-  clinic      Clinic        @relation(fields: [clinicId], references: [id])
-  bookings    Booking[]
-}
-
-model Booking {
-  id         String           @id @default(uuid())
-  patientId  String
-  slotId     String
-  token      String           @unique
-  status     BookingStatus    @default(CONFIRMED)
-  createdAt  DateTime         @default(now())
-  patient    PatientProfile   @relation(fields: [patientId], references: [id])
-  slot       AvailabilitySlot @relation(fields: [slotId], references: [id])
-  queueEntry QueueEntry?
+  @@index([doctorId, date])
 }
 
 model Queue {
-  id             String        @id @default(uuid())
-  doctorId       String
-  clinicId       String
-  status         QueueStatus   @default(ACTIVE)
-  version        Int           @default(1)
-  pausedReason   String?
-  updatedAt      DateTime      @updatedAt
-  doctor         DoctorProfile @relation(fields: [doctorId], references: [id])
-  clinic         Clinic        @relation(fields: [clinicId], references: [id])
-  entries        QueueEntry[]
+  id           String      @id
+  doctorId     String
+  doctor       Doctor      @relation(fields: [doctorId], references: [id])
+  clinicId     String
+  clinic       Clinic      @relation(fields: [clinicId], references: [id])
+  date         DateTime    @db.Date
+  status       QueueStatus @default(ACTIVE)
+  version      Int         @default(1)
+  pausedReason String?
+  tokens       Token[]
+  updatedAt    DateTime    @updatedAt
+
+  @@unique([doctorId, date])
+  @@index([clinicId, date])
 }
 
-model QueueEntry {
-  id               String            @id @default(uuid())
-  queueId          String
-  patientId        String?
-  bookingId        String?           @unique
-  token            String
-  patientName      String
-  patientPhone     String?
-  entryType        EntryType         @default(BOOKED)
-  position         Int
-  status           EntryStatus       @default(WAITING)
-  joinedAt         DateTime          @default(now())
-  calledAt         DateTime?
-  completedAt      DateTime?
-  queue            Queue             @relation(fields: [queueId], references: [id])
-  patient          PatientProfile?   @relation(fields: [patientId], references: [id])
-  booking          Booking?          @relation(fields: [bookingId], references: [id])
-  notificationLogs NotificationLog[]
-}
+model Token {
+  id              String      @id @default(uuid())
+  number          Int?
+  patientId       String?
+  patient         User?       @relation("PatientTokens", fields: [patientId], references: [id])
+  walkInName      String?
+  walkInPhone     String?
+  doctorId        String
+  doctor          Doctor      @relation(fields: [doctorId], references: [id])
+  queueId         String?
+  queue           Queue?      @relation(fields: [queueId], references: [id])
+  slotId          String?
+  slot            Slot?       @relation(fields: [slotId], references: [id])
+  type            TokenType
+  concern         String?
+  specialty       String?
+  status          TokenStatus @default(REQUESTED)
+  createdAt       DateTime    @default(now())
+  acceptedAt      DateTime?
+  calledAt        DateTime?
+  completedAt     DateTime?
+  rejectionReason String?
 
-model NotificationLog {
-  id           String      @id @default(uuid())
-  queueEntryId String
-  channel      String      // "FCM" | "SMS"
-  status       String      // "SENT" | "FAILED"
-  sentAt       DateTime    @default(now())
-  queueEntry   QueueEntry  @relation(fields: [queueEntryId], references: [id])
+  @@unique([queueId, type, number])
+  @@index([queueId, status])
+  @@index([doctorId, status])
+  @@index([patientId, createdAt])
 }

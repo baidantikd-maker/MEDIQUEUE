@@ -59,23 +59,43 @@ MediQueue1/
 
 ## ⚡ How to Run
 
-### Install dependencies and run both from the project root
+### 1. Configure the database and authentication secret
+
+Copy `server/.env.example` to `server/.env`. Set a PostgreSQL `DATABASE_URL` and a unique random `JWT_SECRET` containing at least 32 characters. For a local demo only, set `DEMO_MODE=true`.
+
+### 2. Install, migrate, and seed
+
 ```bash
+cd MEDIQUEUE
 npm install
+npm run db:generate
+npm run db:migrate
+npm run db:seed
 npm run dev
-# Client: http://localhost:5173
-# Server: http://localhost:5000
 ```
 
-The root npm workspaces install both the Vite client and API server dependencies.
-For a frontend-only session, use `npm run client` from the root after installing.
+The Vite client runs at `http://localhost:5173`; the API and Socket.IO server run at `http://localhost:5000`. To check database connectivity, open `http://localhost:5000/health`.
 
----
+For a local demo, seeded staff password is `password123`; patient OTP is `123456`. The seeded administrator is `admin@mediqueue.local`. Demo credentials and the fixed OTP must not be used in production. Real patient SMS delivery requires configuring an OTP provider; without `DEMO_MODE=true`, the server does not expose the demo OTP.
 
-## 🧪 Validated Features
+For Supabase, use the Session Pooler connection URI (port 5432) in `DATABASE_URL`. Set `VITE_API_URL` to the backend origin only when the client and server are deployed separately; local development uses the Vite proxy.
 
-1. **Doctor Discovery & Remaining Slots:** Shows real-time slot capacities (e.g. 10:00 AM - 12:00 PM, 6 slots left).
-2. **Atomic Booking & Digital Token Issuance:** Guarantees no overbooking with sequential tokens (e.g. `A-004`).
-3. **Live Queue Tracking & Dynamic ETA:** Live position tracker updating automatically when the doctor takes action.
-4. **Doctor Console:** Call Next, Skip No-show, Complete Consultation, and Pause Queue with instant broadcasts.
-5. **Receptionist Walk-in Management:** Rapid token creation (`W-xxx`) integrated directly into the live waiting sequence.
+### Rebuild after changing the Prisma schema
+
+```bash
+npm run db:generate
+npm run db:migrate
+npm run build
+```
+
+### Feature status
+
+The active client uses server-side JWT sessions and Prisma/PostgreSQL for patient booking, staff queue actions, booking requests, admin clinic/doctor review, and live token tracking. Admin approvals update the records that control patient discovery and staff access. The waiting-room display is available inside a verified staff session and only shows token numbers, never patient names or contact details.
+
+The client includes phone OTP sign-in, doctor staff registration with pending verification, doctor/receptionist login, admin login, clinic/doctor search by concern, appointment requests and cancellation, patient booking history, live queue ETA and turn alerts, walk-in tokens, call/start/complete/skip/pause operations, and staff-only waiting-room display. Receptionist accounts are provisioned by clinic administration; self-registration is disabled by the backend.
+
+Admin review is database-backed. Clinic approval is required before a doctor profile attached to that clinic can be approved. The admin assigns the doctor's first future date, hours, and capacity; approval and schedule creation are one database transaction. The admin queue and review APIs require an authenticated administrator role.
+
+The API exposes `/health`, `/api/v1/auth/*`, `/api/v1/clinics`, `/api/v1/doctors`, `/api/v1/bookings`, `/api/v1/requests`, `/api/v1/queues`, and `/api/v1/admin/registrations` routes. Queue mutations and snapshots are scoped to the authenticated patient/staff account, and Socket.IO connections require a valid JWT.
+
+See [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) for the feature walkthrough, route list, role behavior, and troubleshooting notes.

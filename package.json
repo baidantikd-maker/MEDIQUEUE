@@ -10,7 +10,10 @@
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "npm run dev --workspace mediqueue-server",
     "client": "npm run dev --workspace mediqueue-client",
-    "build": "npm run build --workspace mediqueue-client && npm run build --workspace mediqueue-server"
+    "build": "npm run build --workspace mediqueue-client && npm run build --workspace mediqueue-server",
+    "db:generate": "npm run prisma:generate --workspace mediqueue-server",
+    "db:migrate": "npm run prisma:migrate --workspace mediqueue-server",
+    "db:seed": "npm run seed --workspace mediqueue-server"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

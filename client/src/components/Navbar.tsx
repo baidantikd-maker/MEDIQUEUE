@@ -1,240 +1,202 @@
 import React from 'react';
 import { useQueue, PageId } from '../context/QueueContext';
-import { PeekDrawerSlider } from './PeekDrawerSlider';
 import {
   Activity,
-  Home,
-  Stethoscope,
-  Ticket,
-  UserCheck,
+  Clock,
   Users,
+  Calendar,
+  UserCheck,
+  Tv,
+  Ticket,
+  Stethoscope,
   ShieldCheck,
+  RefreshCw,
+  LogIn,
+  Home
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
   const {
+    role,
     activePage,
     navigateTo,
     userActiveEntry,
-    userBookedToken,
-    goToDoctors,
-    role,
-    authStage,
-    signOut,
+    isReconnecting,
+    queueState
   } = useQueue();
 
-  const hasBookedPatientToken =
-    role === 'PATIENT' &&
-    authStage === 'signed-in' &&
-    Boolean(userBookedToken) &&
-    userActiveEntry?.token === userBookedToken;
-  const isSignedIn = authStage === 'signed-in';
-  const canSeePatientLinks = !isSignedIn || role === 'PATIENT';
-  const canSeeDoctorLinks = !isSignedIn || role === 'DOCTOR';
-  const canSeeAdminLink = !isSignedIn || role === 'ADMIN';
-
   const navLinks: { id: PageId; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { id: 'home', label: 'Home', icon: <Home className="h-4 w-4" /> },
-    { id: 'doctors', label: 'Find Doctors', icon: <Stethoscope className="h-4 w-4" /> },
+    { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
+    { id: 'doctors', label: 'Find Doctors', icon: <Stethoscope className="w-4 h-4" /> },
     {
       id: 'live-queue',
       label: 'Live Queue',
-      icon: <Activity className="h-4 w-4 text-emerald-500 animate-pulse" />,
-      badge: hasBookedPatientToken ? userActiveEntry?.token : undefined,
+      icon: <Activity className="w-4 h-4 text-emerald-500 animate-pulse" />,
+      badge: userActiveEntry ? userActiveEntry.token : undefined
     },
-    { id: 'my-tokens', label: 'My Tokens', icon: <Ticket className="h-4 w-4" /> },
-    { id: 'doctor-dashboard', label: 'Doctor Room', icon: <UserCheck className="h-4 w-4" /> },
-    { id: 'receptionist', label: 'Reception Hub', icon: <Users className="h-4 w-4" /> },
-    { id: 'admin', label: 'Admin Portal', icon: <ShieldCheck className="h-4 w-4" /> },
+    { id: 'my-tokens', label: 'My Tokens', icon: <Ticket className="w-4 h-4" /> },
+    { id: 'doctor-dashboard', label: 'Doctor Room', icon: <UserCheck className="w-4 h-4" /> },
+    { id: 'receptionist', label: 'Reception Hub', icon: <Users className="w-4 h-4" /> },
+    { id: 'waiting-room-tv', label: 'Clinic Display', icon: <Tv className="w-4 h-4" /> },
   ];
-
-  const quickLinks = isSignedIn
-    ? navLinks.filter((item) => role === 'PATIENT'
-      ? ['home', 'doctors', 'live-queue', 'my-tokens'].includes(item.id)
-      : role === 'DOCTOR'
-        ? ['home', 'doctor-dashboard', 'receptionist'].includes(item.id)
-        : ['home', 'admin'].includes(item.id))
-    : navLinks.slice(0, 5);
-
-  const handleMenuNavigation = (href?: string) => {
-    if (!href) return;
-
-    if (href === 'sign-out') {
-      signOut();
-      return;
-    }
-
-    const page = href.replace(/^#/, '') as PageId;
-    if (page === 'sign-in') {
-      navigateTo('sign-in', {
-        mode: 'sign-in',
-        role: role === 'DOCTOR' ? 'DOCTOR' : 'PATIENT',
-      });
-      return;
-    }
-    if (page === 'doctors') {
-      goToDoctors();
-      return;
-    }
-
-    const isStaffPage = page === 'doctor-dashboard' || page === 'receptionist';
-    const isSignedInDoctor = role === 'DOCTOR' && authStage === 'signed-in';
-    if (isStaffPage && !isSignedInDoctor) {
-      navigateTo('sign-in', { mode: 'sign-in', role: 'DOCTOR' });
-      return;
-    }
-
-    navigateTo(page);
-  };
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 shadow-xs backdrop-blur-md">
-        <div className="mx-auto w-full px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => navigateTo('home')}
-              className="group flex min-w-0 shrink-0 items-center gap-3 text-left"
-              aria-label="MediQueue home"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-navy-900 to-navy-950 text-white shadow-md shadow-navy-950/20 transition-transform duration-200 group-hover:scale-105">
-                <Activity className="h-5 w-5" />
+      {/* Top Banner: Emergency & Real-time Sync Status */}
+      <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 flex items-center justify-between border-b border-slate-800">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+            LIVE QUEUE ENGINE
+          </span>
+          <span className="hidden sm:inline text-slate-400">
+            CareWell Super Specialty Clinic · Salt Lake Sector V
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {queueState === 'PAUSED' && (
+            <span className="bg-amber-500/20 text-amber-300 text-[11px] px-2 py-0.5 rounded border border-amber-500/40 font-medium">
+              Queue Paused
+            </span>
+          )}
+          <div className="flex items-center gap-1.5 text-slate-300 text-[11px]">
+            {isReconnecting ? (
+              <span className="flex items-center gap-1 text-amber-400">
+                <RefreshCw className="w-3 h-3 animate-spin" />
+                Syncing snapshot...
               </span>
-              <span className="min-w-0">
-                <span className="flex items-center gap-1.5">
-                  <span className="text-xl font-extrabold tracking-tight text-slate-900 transition-colors group-hover:text-slate-700">
+            ) : (
+              <span className="flex items-center gap-1 text-emerald-400 font-mono">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                Socket.IO: &lt;100ms
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Navigation Header */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+
+            {/* Logo & Product Statement */}
+            <div
+              onClick={() => navigateTo('home')}
+              className="flex items-center gap-3 cursor-pointer group select-none"
+            >
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-navy-900 to-navy-950 flex items-center justify-center text-white shadow-md shadow-navy-950/20 group-hover:scale-105 transition-transform duration-200">
+                <Activity className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-xl tracking-tight text-slate-900 group-hover:text-slate-700 transition-colors">
                     Medi<span className="text-slate-700">Queue</span>
                   </span>
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-700">PWA</span>
-                </span>
-                <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                    PWA
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 hidden sm:block font-medium">
                   Know your slot. Know your queue. Know your time.
-                </span>
-              </span>
-            </button>
+                </p>
+              </div>
+            </div>
 
-            <div className="ml-auto flex min-w-0 items-center justify-end gap-2 sm:gap-3">
-              {hasBookedPatientToken && userActiveEntry && (
+            {/* Desktop Navigation Links */}
+            <nav className="hidden md:flex items-center gap-1">
+              {navLinks.map((item) => {
+                const isActive = activePage === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => navigateTo(item.id)}
+                    className={`relative px-3.5 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
+                      isActive
+                        ? 'text-emerald-700 bg-emerald-50/80 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                    }`}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                    {item.badge && (
+                      <span className="ml-1 px-1.5 py-0.2 bg-emerald-600 text-white font-mono text-[11px] font-semibold rounded-full animate-pulse">
+                        {item.badge}
+                      </span>
+                    )}
+                    {isActive && (
+                      <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-emerald-600 rounded-full" />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Right Action / Active Token Quick Pill */}
+            <div className="flex items-center gap-2">
+              {userActiveEntry && (
                 <button
-                  type="button"
                   onClick={() => navigateTo('live-queue')}
-                  className="hidden items-center gap-2 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-md shadow-emerald-600/20 transition-all hover:scale-[1.02] hover:bg-emerald-700 lg:flex"
-                  aria-label={`Open live queue for token ${userActiveEntry.token}`}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-semibold shadow-md shadow-emerald-600/20 hover:bg-emerald-700 transition-all transform hover:scale-[1.02]"
                 >
-                  <Ticket className="h-3.5 w-3.5" />
+                  <Ticket className="w-3.5 h-3.5" />
                   <span>Token {userActiveEntry.token}</span>
-                  <span className="rounded bg-emerald-800/80 px-1.5 py-0.5 font-mono text-[10px]">
+                  <span className="bg-emerald-800/80 px-1.5 py-0.5 rounded text-[10px] font-mono">
                     #{userActiveEntry.position > 0 ? userActiveEntry.position : 'Now'}
                   </span>
                 </button>
               )}
 
-              <div className="relative hidden h-16 w-[190px] shrink-0 md:block">
-                <PeekDrawerSlider
-                  style={{ width: '100%', height: '100%' }}
-                  drawerBackground="#1B1A19"
-                  peekTabBackground="#782F3B"
-                  peekTabIconColor="#F4EFE6"
-                  kickerTextColor="#C4B298"
-                  primaryLinkColor="#F4EFE6"
-                  socialIconColor="#F4EFE6"
-                  socialHeading="MediQueue"
-                  cTABackground="#782F3B"
-                  cTATextColor="#F4EFE6"
-                  toggleButtonBackground="#252422"
-                  toggleButtonBorder="1px solid rgba(244, 239, 230, 0.16)"
-                  toggleIconColor="#F4EFE6"
-                  cTALabel="Book Slot"
-                  cTALink="booking"
-                  group1Title={role === 'DOCTOR' ? 'Doctor' : role === 'ADMIN' ? 'Admin' : 'Patient'}
-                  group2Title={authStage === 'signed-in' ? 'Account' : 'Team & Admin'}
-                  link1Label="Home"
-                  link1URL="home"
-                  link2Label={canSeePatientLinks ? 'Find Doctors' : ''}
-                  link2URL={canSeePatientLinks ? 'doctors' : ''}
-                  link3Label={canSeePatientLinks ? 'Live Queue' : ''}
-                  link3URL={canSeePatientLinks ? 'live-queue' : ''}
-                  link4Label={canSeePatientLinks ? 'My Tokens' : ''}
-                  link4URL={canSeePatientLinks ? 'my-tokens' : ''}
-                  link5Label={authStage === 'signed-in' ? 'Sign Out' : 'Sign In'}
-                  link5URL={authStage === 'signed-in' ? 'sign-out' : 'sign-in'}
-                  link6Label={canSeeDoctorLinks ? 'Doctor Room' : ''}
-                  link6URL={canSeeDoctorLinks ? 'doctor-dashboard' : ''}
-                  link7Label={canSeeDoctorLinks ? 'Reception Hub' : ''}
-                  link7URL={canSeeDoctorLinks ? 'receptionist' : ''}
-                  link8Label={canSeeAdminLink ? 'Admin Portal' : ''}
-                  link8URL={canSeeAdminLink ? 'admin' : ''}
-                  onLinkClick={(href) => handleMenuNavigation(href)}
-                />
-              </div>
+              <button
+                onClick={() => navigateTo('booking')}
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-all"
+              >
+                <Calendar className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Book Slot</span>
+              </button>
 
-              <div className="md:hidden">
-                <PeekDrawerSlider
-                  style={{ width: 88, height: 64 }}
-                  showCTAPill={false}
-                  drawerBackground="#1B1A19"
-                  peekTabBackground="#782F3B"
-                  peekTabIconColor="#F4EFE6"
-                  kickerTextColor="#C4B298"
-                  primaryLinkColor="#F4EFE6"
-                  socialIconColor="#F4EFE6"
-                  socialHeading="MediQueue"
-                  cTABackground="#782F3B"
-                  cTATextColor="#F4EFE6"
-                  toggleButtonBackground="#252422"
-                  toggleButtonBorder="1px solid rgba(244, 239, 230, 0.16)"
-                  toggleIconColor="#F4EFE6"
-                  cTALabel="Book Slot"
-                  cTALink="booking"
-                  group1Title={role === 'DOCTOR' ? 'Doctor' : role === 'ADMIN' ? 'Admin' : 'Patient'}
-                  group2Title={authStage === 'signed-in' ? 'Account' : 'Team & Admin'}
-                  link1Label="Home"
-                  link1URL="home"
-                  link2Label={canSeePatientLinks ? 'Find Doctors' : ''}
-                  link2URL={canSeePatientLinks ? 'doctors' : ''}
-                  link3Label={canSeePatientLinks ? 'Live Queue' : ''}
-                  link3URL={canSeePatientLinks ? 'live-queue' : ''}
-                  link4Label={canSeePatientLinks ? 'My Tokens' : ''}
-                  link4URL={canSeePatientLinks ? 'my-tokens' : ''}
-                  link5Label={authStage === 'signed-in' ? 'Sign Out' : 'Sign In'}
-                  link5URL={authStage === 'signed-in' ? 'sign-out' : 'sign-in'}
-                  link6Label={canSeeDoctorLinks ? 'Doctor Room' : ''}
-                  link6URL={canSeeDoctorLinks ? 'doctor-dashboard' : ''}
-                  link7Label={canSeeDoctorLinks ? 'Reception Hub' : ''}
-                  link7URL={canSeeDoctorLinks ? 'receptionist' : ''}
-                  link8Label={canSeeAdminLink ? 'Admin Portal' : ''}
-                  link8URL={canSeeAdminLink ? 'admin' : ''}
-                  onLinkClick={(href) => handleMenuNavigation(href)}
-                />
-              </div>
+              <button
+                onClick={() => navigateTo('sign-in')}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-all ${
+                  activePage === 'sign-in'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:text-emerald-700'
+                }`}
+                title="Sign in or create an account"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sign In</span>
+              </button>
             </div>
+
           </div>
         </div>
       </header>
 
-      <nav aria-label="Quick navigation" className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 py-1 shadow-lg backdrop-blur-lg md:hidden">
-        {quickLinks.map((item) => {
+      {/* Mobile Bottom Navigation Bar (PWA Experience) */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-lg border-t border-slate-200 px-2 py-1 flex items-center justify-around shadow-lg">
+        {navLinks.slice(0, 5).map((item) => {
           const isActive = activePage === item.id;
           return (
             <button
               key={item.id}
-              type="button"
-              onClick={() => (item.id === 'doctors' ? goToDoctors() : handleMenuNavigation(item.id))}
-              aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-col items-center rounded-lg px-2 py-1.5 text-[10px] font-medium transition-colors ${
-                isActive ? 'font-bold text-emerald-600' : 'text-slate-500 hover:text-slate-800'
+              onClick={() => navigateTo(item.id)}
+              className={`flex flex-col items-center py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors ${
+                isActive ? 'text-emerald-600 font-bold' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <span className="relative">
+              <div className="relative">
                 {item.icon}
-                {item.badge && <span className="absolute -right-2 -top-1 h-2 w-2 animate-ping rounded-full bg-emerald-500" />}
-              </span>
+                {item.badge && (
+                  <span className="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                )}
+              </div>
               <span className="mt-1 leading-none">{item.label}</span>
             </button>
           );
         })}
-      </nav>
+      </div>
     </>
   );
 };

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useQueueSocket } from '../hooks/useQueueSocket';
 import { UserPlus, Ticket, Users, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
+import { apiRequest } from '../lib/api';
+import { BookingRequestsPanel } from './BookingRequestsPanel';
 
-export const ReceptionistView: React.FC<{ queueId: string }> = ({ queueId }) => {
+export const ReceptionistView: React.FC<{ queueId?: string }> = ({ queueId = 'queue-doc-1' }) => {
   const { snapshot } = useQueueSocket(queueId);
 
   const [patientName, setPatientName] = useState('');
@@ -18,22 +20,20 @@ export const ReceptionistView: React.FC<{ queueId: string }> = ({ queueId }) => 
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch(`http://localhost:5000/api/v1/queues/${queueId}/walk-ins`, {
+      const data = await apiRequest<{ success: boolean; entry: { token: string }; error?: string }>(`/api/v1/queues/${queueId}/walk-ins`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ patientName, patientPhone })
       });
 
-      const data = await res.json();
       if (data.success) {
         setLastIssuedToken(data.entry.token);
         setPatientName('');
         setPatientPhone('');
       } else {
-        setError(data.error);
+        setError(data.error ?? 'Failed to issue walk-in token');
       }
-    } catch (err) {
-      setError('Failed to issue walk-in token');
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Failed to issue walk-in token');
     } finally {
       setLoading(false);
     }
@@ -41,6 +41,8 @@ export const ReceptionistView: React.FC<{ queueId: string }> = ({ queueId }) => 
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
+      <BookingRequestsPanel doctorId={snapshot?.doctor.id} />
+
       {/* Front Desk Header */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -90,7 +92,7 @@ export const ReceptionistView: React.FC<{ queueId: string }> = ({ queueId }) => 
                 required
                 value={patientName}
                 onChange={(e) => setPatientName(e.target.value)}
-                placeholder="Patient name"
+                placeholder="e.g. Ananya Sen"
                 className="w-full px-4 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
@@ -101,7 +103,7 @@ export const ReceptionistView: React.FC<{ queueId: string }> = ({ queueId }) => 
                 type="text"
                 value={patientPhone}
                 onChange={(e) => setPatientPhone(e.target.value)}
-                placeholder="Phone number"
+                placeholder="+91 9800000000"
                 className="w-full px-4 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
@@ -121,8 +123,8 @@ export const ReceptionistView: React.FC<{ queueId: string }> = ({ queueId }) => 
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-bold text-lg text-slate-900">{snapshot?.doctor.name ?? 'Doctor'}&apos;s Active Queue</h3>
-              <p className="text-slate-500 text-xs">Queue entries currently visible to this clinic</p>
+              <h3 className="font-bold text-lg text-slate-900">Dr. Debolina Sen's Active Queue</h3>
+              <p className="text-slate-500 text-xs">Live synchronized list across all consultation tokens</p>
             </div>
             <span className="text-xs font-bold bg-slate-100 text-slate-700 px-3 py-1 rounded-full">
               {snapshot?.entries.length || 0} Total Entries

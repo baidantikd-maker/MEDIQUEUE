@@ -2,42 +2,37 @@ import React from 'react';
 import { useQueue } from '../context/QueueContext';
 import { LiveQueueRing } from '../components/LiveQueueRing';
 import { DigitalTokenCard } from '../components/DigitalTokenCard';
-import { 
-  Activity, 
-  Users, 
-  Volume2, 
-  MapPin, 
-  AlertCircle
+import {
+  Activity,
+  Users,
+  RefreshCw,
+  Volume2,
+  MapPin,
+  AlertCircle,
+  FastForward
 } from 'lucide-react';
 
 export const LiveQueuePage: React.FC = () => {
-  const { 
-    selectedDoctor, 
-    queueEntries, 
-    queueState, 
-    activeToken, 
+  const {
+    selectedDoctor,
+    queueEntries,
+    queueState,
+    activeToken,
     userBookedToken,
     logs,
+    simulateNextStep,
+    simulateReconnect,
+    isReconnecting,
     playChime,
     navigateTo
   } = useQueue();
-
-  if (!selectedDoctor) {
-    return (
-      <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
-        <Activity className="mb-4 h-10 w-10 text-slate-400" />
-        <h1 className="text-2xl font-bold text-slate-900">No live queues yet</h1>
-        <p className="mt-2 text-sm text-slate-600">Live queue details will appear after a clinic publishes doctor availability.</p>
-      </div>
-    );
-  }
 
   // Filter entries for this doctor
   const doctorEntries = queueEntries.filter(e => e.doctorId === selectedDoctor.id);
   const activeEntries = doctorEntries.filter(
     e => e.status !== 'COMPLETED' && e.status !== 'SKIPPED' && e.status !== 'IN_PROGRESS' && e.status !== 'CANCELLED'
   );
-  
+
   // Find current serving and user entry
   const currentConsulting = doctorEntries.find(e => e.status === 'IN_PROGRESS' || e.status === 'CALLED');
   const nextPatient = activeEntries.find(e => e.status === 'WAITING');
@@ -45,10 +40,10 @@ export const LiveQueuePage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 min-h-screen">
-      
+
       {/* Top Banner: Doctor & Clinic Header */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        
+
         <div className="flex items-center gap-4">
           <img
             src={selectedDoctor.avatar}
@@ -71,17 +66,35 @@ export const LiveQueuePage: React.FC = () => {
               {selectedDoctor.name}
             </h1>
             <p className="text-xs text-slate-500 font-medium">
-              {selectedDoctor.clinic} · Live Consultation Queue
+              CareWell Super Specialty Clinic · Live Consultation Queue
             </p>
           </div>
         </div>
 
-        {/* Queue Controls */}
+        {/* Quick Simulator & Live Sync Controls */}
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+          <button
+            onClick={simulateNextStep}
+            className="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-1.5"
+            title="Advance Queue: Call Next Patient"
+          >
+            <FastForward className="w-4 h-4" />
+            <span>Simulate Turn</span>
+          </button>
+
+          <button
+            onClick={simulateReconnect}
+            disabled={isReconnecting}
+            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+            title="Simulate Disconnect & State Recovery"
+          >
+            <RefreshCw className={`w-4 h-4 ${isReconnecting ? 'animate-spin text-emerald-600' : ''}`} />
+          </button>
+
           <button
             onClick={playChime}
             className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-            title="Play turn alert sound"
+            title="Test Turn Sound Chime"
           >
             <Volume2 className="w-4 h-4 text-emerald-600" />
           </button>
@@ -91,10 +104,10 @@ export const LiveQueuePage: React.FC = () => {
 
       {/* Main Grid: Live Queue Meter + Digital Ticket / Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
+
         {/* Left Col (7 cols): Live Queue Tracker Ring */}
         <div className="lg:col-span-7 space-y-6">
-          
+
           {userEntry ? (
             <LiveQueueRing
               entry={userEntry}
@@ -122,7 +135,7 @@ export const LiveQueuePage: React.FC = () => {
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-3.5 rounded-2xl bg-slate-800/80 border-2 border-white/70">
+              <div className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/60">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
                   Now in Consultation Room
                 </span>
@@ -136,7 +149,7 @@ export const LiveQueuePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-800/80 border-2 border-white/70">
+              <div className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/60">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
                   Next Patient Called
                 </span>
@@ -184,7 +197,7 @@ export const LiveQueuePage: React.FC = () => {
 
         {/* Right Col (5 cols): Digital Token Card & Waiting Queue List */}
         <div className="lg:col-span-5 space-y-6">
-          
+
           {/* Digital Token Ticket */}
           {userEntry && (
             <div>
