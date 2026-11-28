@@ -120,7 +120,7 @@ httpServer.listen(env.PORT, () => {
   console.log(`MediQueue Backend API & Socket.IO server running on port ${env.PORT}`);
   if (!env.isSupabaseConfigured) {
     console.warn(
-      '[MediQueue] Supabase credentials are not configured yet. Update MEDIQUEUE/server/.env with SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY and run MEDIQUEUE/server/supabase/schema.sql.'
+      '[MediQueue] Supabase credentials are not configured yet. Update MEDIQUEUE/server/.env with SUPABASE_URL & SUPABASE_SECRET_KEY and run MEDIQUEUE/server/supabase/schema.sql.'
     );
   } else {
     console.log('[MediQueue] Supabase database client initialized.');

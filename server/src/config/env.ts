@@ -17,7 +17,7 @@ for (const envPath of candidateEnvPaths) {
 
 const supabaseUrl = process.env.SUPABASE_URL?.trim() || '';
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY?.trim() || '';
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
+const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
 
 const isPlaceholder = (value: string) =>
   !value ||
@@ -32,9 +32,9 @@ export const env = {
   JWT_SECRET: process.env.JWT_SECRET || 'mediqueue_dev_jwt_secret_change_me',
   SUPABASE_URL: supabaseUrl,
   SUPABASE_ANON_KEY: supabaseAnonKey,
-  SUPABASE_SERVICE_ROLE_KEY: supabaseServiceRoleKey,
+  SUPABASE_SECRET_KEY: supabaseSecretKey,
   DATABASE_URL: process.env.DATABASE_URL?.trim() || '',
   isSupabaseConfigured:
     !isPlaceholder(supabaseUrl) &&
-    (!isPlaceholder(supabaseServiceRoleKey) || !isPlaceholder(supabaseAnonKey)),
+    (!isPlaceholder(supabaseSecretKey) || !isPlaceholder(supabaseAnonKey)),
 };

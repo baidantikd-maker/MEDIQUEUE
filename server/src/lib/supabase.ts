@@ -7,7 +7,7 @@ export class SupabaseNotConfiguredError extends Error {
   statusCode = 503;
   constructor() {
     super(
-      'Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in MEDIQUEUE/server/.env and run MEDIQUEUE/server/supabase/schema.sql.'
+      'Supabase is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY in MEDIQUEUE/server/.env and run MEDIQUEUE/server/supabase/schema.sql.'
     );
     this.name = 'SupabaseNotConfiguredError';
   }
@@ -19,8 +19,8 @@ export function getSupabaseClient(): SupabaseClient {
   }
 
   if (!cachedClient) {
-    const key = env.SUPABASE_SERVICE_ROLE_KEY && !env.SUPABASE_SERVICE_ROLE_KEY.includes('your-supabase-')
-      ? env.SUPABASE_SERVICE_ROLE_KEY
+    const key = env.SUPABASE_SECRET_KEY && !env.SUPABASE_SECRET_KEY.includes('your-supabase-')
+      ? env.SUPABASE_SECRET_KEY
       : env.SUPABASE_ANON_KEY;
 
     cachedClient = createClient(env.SUPABASE_URL, key, {

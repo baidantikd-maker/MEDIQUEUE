@@ -183,7 +183,7 @@ CREATE INDEX IF NOT EXISTS idx_queue_entries_doctor ON public.queue_entries (doc
 CREATE INDEX IF NOT EXISTS idx_queue_entries_patient ON public.queue_entries (patient_id);
 CREATE INDEX IF NOT EXISTS idx_queue_logs_created ON public.queue_event_logs (created_at DESC);
 
--- Enable Row Level Security (backend uses SUPABASE_SERVICE_ROLE_KEY to bypass RLS safely)
+-- Enable Row Level Security (backend uses SUPABASE_SECRET_KEY to bypass RLS safely)
 ALTER TABLE public.admins ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.patients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.doctor_applications ENABLE ROW LEVEL SECURITY;
