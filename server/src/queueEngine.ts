@@ -73,13 +73,15 @@ function toEntry(token: {
           ? 'SKIPPED'
           : 'WAITING';
 
+  const displayCode = formatQueueToken(token.type, token.number);
   return {
     id: token.id,
     queueId: token.queueId,
     patientId: token.patientId ?? undefined,
     patientName: token.walkInName ?? token.patient?.name ?? 'Patient',
     patientPhone: token.walkInPhone ?? token.patient?.phone ?? undefined,
-    token: formatQueueToken(token.type, token.number),
+    token: displayCode,
+    displayCode,
     entryType: token.type === TokenType.WALKIN ? 'WALK_IN' : 'BOOKED',
     position: 0,
     status,
@@ -122,6 +124,7 @@ export interface BookingRecord {
   specialty: string;
   status: 'REQUESTED' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED';
   token: string | null;
+  displayCode: string | null;
   rejectionReason?: string;
   createdAt: string;
   slotStartsAt: string;
@@ -175,6 +178,7 @@ export class QueueEngine {
         const { etaMinutes, estimatedTime } = this.calculateETA(patientsAhead, queue.doctor.avgConsultMinutes);
         patientEntry = {
           token: targetEntry.token,
+          displayCode: targetEntry.displayCode,
           status: targetEntry.status,
           position: indexInWaiting + 1,
           patientsAhead,
@@ -184,6 +188,7 @@ export class QueueEngine {
       } else if (targetEntry) {
         patientEntry = {
           token: targetEntry.token,
+          displayCode: targetEntry.displayCode,
           status: targetEntry.status,
           position: targetEntry.status === 'CALLED' || targetEntry.status === 'IN_PROGRESS' ? 0 : -1,
           patientsAhead: 0,
@@ -257,7 +262,7 @@ export class QueueEngine {
       });
       const entry = toEntry(called);
       return entry ? { success: true, entry } : { success: false, error: 'Unable to load called patient' };
-    }));
+    }, { timeout: 30_000 }));
   }
 
   static async startConsultation(queueId: string, entryId: string): Promise<{ success: boolean; error?: string }> {
@@ -468,6 +473,9 @@ export class QueueEngine {
           }
         });
         await bumpQueueVersion(transaction, selected.queueId);
+        const displayCode = number === null
+          ? null
+          : formatQueueToken(TokenType.BOOKED, number);
         return {
           success: true,
           booking: {
@@ -483,14 +491,15 @@ export class QueueEngine {
             queueId: selected.queueId,
             concern: input.concern,
             specialty,
-            token: number === null ? null : formatQueueToken(TokenType.BOOKED, number),
+            token: displayCode,
+            displayCode,
             status: status === TokenStatus.ACCEPTED ? 'ACCEPTED' : 'REQUESTED',
             createdAt: token.createdAt.toISOString(),
             slotStartsAt: selected.slot.startTime.toISOString(),
             etaMinutes: number === null ? undefined : selected.etaMinutes
           }
         };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 }));
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
         return { success: false, error: 'Booking conflicted with another request; please try again', statusCode: 409 };
@@ -531,6 +540,7 @@ export class QueueEngine {
         }
         await bumpQueueVersion(transaction, request.queueId);
 
+        const displayCode = formatQueueToken(request.type, number);
         return {
           success: true,
           booking: {
@@ -547,7 +557,8 @@ export class QueueEngine {
             concern: request.concern ?? '',
             specialty: request.specialty ?? request.doctor.specialty,
             status: 'ACCEPTED',
-            token: formatQueueToken(request.type, number),
+            token: displayCode,
+            displayCode,
             createdAt: request.createdAt.toISOString(),
             slotStartsAt: request.slot.startTime.toISOString(),
             etaMinutes: patientsAhead * request.doctor.avgConsultMinutes
@@ -602,6 +613,7 @@ export class QueueEngine {
           specialty: request.specialty ?? request.doctor.specialty,
           status: 'REJECTED',
           token: null,
+          displayCode: null,
           rejectionReason: reason,
           createdAt: request.createdAt.toISOString(),
           slotStartsAt: request.slot.startTime.toISOString()
@@ -640,6 +652,9 @@ export class QueueEngine {
         return { success: false, error: 'Booking can no longer be cancelled', statusCode: 409 };
       }
       await bumpQueueVersion(transaction, booking.queueId);
+      const displayCode = booking.number === null
+        ? null
+        : formatQueueToken(booking.type, booking.number);
       return {
         success: true,
         booking: {
@@ -656,7 +671,8 @@ export class QueueEngine {
           concern: booking.concern ?? '',
           specialty: booking.specialty ?? booking.doctor.specialty,
           status: 'CANCELLED',
-          token: booking.number === null ? null : formatQueueToken(booking.type, booking.number),
+          token: displayCode,
+          displayCode,
           createdAt: booking.createdAt.toISOString(),
           slotStartsAt: booking.slot.startTime.toISOString()
         }

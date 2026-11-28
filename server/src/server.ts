@@ -5,10 +5,11 @@ import { randomUUID } from 'node:crypto';
 import { Server as SocketIOServer } from 'socket.io';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { Prisma, Role, VerificationStatus } from '@prisma/client';
-import cors from 'cors';
+import cors, { type CorsOptions } from 'cors';
 import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
 import { z } from 'zod';
-import { isBookingConcern, QueueEngine, specialtiesForSearch } from './queueEngine.js';
+import { formatQueueToken, isBookingConcern, QueueEngine, specialtiesForSearch } from './queueEngine.js';
 import { accountVerificationStatus, assertAuthConfiguration, authRouter, canManageQueue, requireAuth, requireRole, requireVerified, verifyAuthToken, type AuthClaims } from './auth.js';
 import { prisma } from './lib/prisma.js';
 import { withDatabaseRetry } from './lib/retryDatabase.js';
@@ -18,6 +19,40 @@ assertAuthConfiguration();
 
 const app = express();
 const httpServer = createServer(app);
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean)
+);
+const corsOptions: CorsOptions = {
+  origin(origin, callback) {
+    callback(null, !origin || allowedOrigins.has(origin));
+  },
+  methods: ['GET', 'POST', 'OPTIONS']
+};
+function positiveIntegerEnv(name: string, defaultValue: number): number {
+  const configuredValue = process.env[name];
+  if (configuredValue === undefined) return defaultValue;
+  const value = Number(configuredValue);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer`);
+  }
+  return value;
+}
+
+const authRateLimitWindowMs = positiveIntegerEnv('AUTH_RATE_LIMIT_WINDOW_MS', 60_000);
+const authRateLimitMax = positiveIntegerEnv('AUTH_RATE_LIMIT_MAX', 10);
+const publicRateLimitWindowMs = positiveIntegerEnv('PUBLIC_RATE_LIMIT_WINDOW_MS', 60_000);
+const publicRateLimitMax = positiveIntegerEnv('PUBLIC_RATE_LIMIT_MAX', 300);
+if (authRateLimitMax * 60_000 < 10 * authRateLimitWindowMs) {
+  throw new Error('AUTH_RATE_LIMIT_MAX must allow at least 10 attempts per minute');
+}
+const authRateLimiter = rateLimit({
+  windowMs: authRateLimitWindowMs,
+  limit: authRateLimitMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: false,
+  skipFailedRequests: false
+});
 
 app.use((req, res, next) => {
   const requestId = randomUUID();
@@ -35,19 +70,18 @@ function asyncHandler(
 }
 
 const io = new SocketIOServer(httpServer, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
-  }
+  cors: corsOptions
 });
 
-app.use(cors());
+app.set('trust proxy', 1);
+app.use(helmet());
+app.use(cors(corsOptions));
 app.use(express.json());
-app.use('/api/v1/auth', authRouter);
+app.use('/api/v1/auth', authRateLimiter, authRouter);
 
 const publicReadLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 100,
+  windowMs: publicRateLimitWindowMs,
+  limit: publicRateLimitMax,
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -56,6 +90,55 @@ const verificationDecisionSchema = z.object({
   approve: z.boolean(),
   reason: z.string().trim().max(500).optional()
 });
+const availabilitySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().datetime({ offset: true }),
+  endTime: z.string().datetime({ offset: true }),
+  slotMinutes: z.number().int().min(5).max(240),
+  capacity: z.number().int().min(1).max(100)
+}).strict();
+
+function utcDate(value: Date): Date {
+  return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+}
+
+function localCalendarDate(value: Date): Date {
+  return new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()));
+}
+
+async function ensureDoctorQueue(
+  database: Pick<Prisma.TransactionClient, 'queue'>,
+  doctorId: string,
+  clinicId: string,
+  date: Date
+) {
+  const queueDate = utcDate(date);
+  return database.queue.upsert({
+    where: { doctorId_date: { doctorId, date: queueDate } },
+    create: { id: randomUUID(), doctorId, clinicId, date: queueDate },
+    update: {},
+    select: { id: true, status: true }
+  });
+}
+
+async function backfillVerifiedDoctorQueues(): Promise<void> {
+  const today = localCalendarDate(new Date());
+  const tomorrow = new Date(today);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const doctors = await withDatabaseRetry(() => prisma.doctor.findMany({
+    where: {
+      verificationStatus: VerificationStatus.VERIFIED,
+      queues: { none: { date: { gte: today, lt: tomorrow } } }
+    },
+    select: { id: true, clinicId: true }
+  }));
+  await Promise.all(doctors.map((doctor) =>
+    ensureDoctorQueue(prisma, doctor.id, doctor.clinicId, today)
+  ));
+  if (doctors.length > 0) {
+    console.log(`[queue-backfill] Ensured today's queue for ${doctors.length} verified doctor(s)`);
+  }
+}
 
 app.get('/health', asyncHandler(async (_req, res) => {
   try {
@@ -184,6 +267,7 @@ export const broadcastQueueUpdate = async (queueId: string) => {
         if (patientSnapshot.patientEntry.patientsAhead <= 1) {
           io.to(`patient:${entry.token}`).emit('queue:turn-approaching', {
             token: entry.token,
+            displayCode: entry.displayCode,
             patientsAhead: patientSnapshot.patientEntry.patientsAhead,
             etaMinutes: patientSnapshot.patientEntry.etaMinutes,
             message: patientSnapshot.patientEntry.patientsAhead === 0 
@@ -228,6 +312,9 @@ async function findPublicDoctors(where: Prisma.DoctorWhereInput, city = '') {
   startOfToday.setHours(0, 0, 0, 0);
   const endOfToday = new Date(startOfToday);
   endOfToday.setDate(endOfToday.getDate() + 1);
+  const queueDate = localCalendarDate(now);
+  const nextQueueDate = new Date(queueDate);
+  nextQueueDate.setUTCDate(nextQueueDate.getUTCDate() + 1);
 
   const doctors = await prisma.doctor.findMany({
     where: {
@@ -249,7 +336,7 @@ async function findPublicDoctors(where: Prisma.DoctorWhereInput, city = '') {
       user: { select: { name: true } },
       clinic: { select: { id: true, name: true, city: true, type: true } },
       queues: {
-        where: { date: { gte: startOfToday, lt: endOfToday } },
+        where: { date: { gte: queueDate, lt: nextQueueDate } },
         orderBy: { date: 'asc' },
         take: 1,
         select: {
@@ -277,9 +364,10 @@ async function findPublicDoctors(where: Prisma.DoctorWhereInput, city = '') {
     orderBy: { user: { name: 'asc' } }
   });
 
-  return doctors.map((doctor) => {
-    const queue = doctor.queues[0];
-    const currentQueueLength = queue?.tokens.length ?? 0;
+  return Promise.all(doctors.map(async (doctor) => {
+    const queue = doctor.queues[0] ??
+      await ensureDoctorQueue(prisma, doctor.id, doctor.clinicId, queueDate);
+    const currentQueueLength = doctor.queues[0]?.tokens.length ?? 0;
     const availableSlots = doctor.slots.map((slot) => ({
       startTime: slot.startTime,
       remaining: Math.max(0, slot.capacity - slot.tokens.length)
@@ -303,7 +391,7 @@ async function findPublicDoctors(where: Prisma.DoctorWhereInput, city = '') {
       clinicName: doctor.clinic.name,
       roomNumber: doctor.roomNumber ?? ''
     };
-  });
+  }));
 }
 
 app.get('/api/v1/doctors', publicReadLimiter, asyncHandler(async (req, res) => {
@@ -416,17 +504,37 @@ async function verifyRegistration(
       }
     });
   }
-  return prisma.doctor.update({
-    where: { id },
-    data,
-    select: {
-      id: true,
-      verificationStatus: true,
-      verifiedById: true,
-      verifiedAt: true,
-      rejectionReason: true
-    }
-  });
+  return prisma.$transaction(async (transaction) => {
+    const doctor = await transaction.doctor.update({
+      where: { id },
+      data,
+      select: {
+        id: true,
+        clinicId: true,
+        verificationStatus: true,
+        verifiedById: true,
+        verifiedAt: true,
+        rejectionReason: true
+      }
+    });
+    const today = localCalendarDate(new Date());
+    const tomorrow = new Date(today);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const queue = approve
+      ? await ensureDoctorQueue(transaction, doctor.id, doctor.clinicId, today)
+      : await transaction.queue.findFirst({
+        where: { doctorId: doctor.id, date: { gte: today, lt: tomorrow } },
+        select: { id: true }
+      });
+    return {
+      id: doctor.id,
+      verificationStatus: doctor.verificationStatus,
+      verifiedById: doctor.verifiedById,
+      verifiedAt: doctor.verifiedAt,
+      rejectionReason: doctor.rejectionReason,
+      queueId: queue?.id ?? null
+    };
+  }, { timeout: 30_000 });
 }
 
 for (const model of ['clinic', 'doctor'] as const) {
@@ -471,11 +579,7 @@ app.get('/api/v1/doctors/:doctorId/availability', requireAuth, requireRole(Role.
     where: { doctorId, clinicId: doctor.clinicId, startTime: { gte: new Date() } },
     orderBy: [{ date: 'asc' }, { startTime: 'asc' }]
   });
-  const queue = await prisma.queue.findFirst({
-    where: { doctorId, status: 'ACTIVE' },
-    orderBy: [{ date: 'desc' }, { id: 'asc' }],
-    select: { id: true }
-  });
+  const queue = await ensureDoctorQueue(prisma, doctor.id, doctor.clinicId, localCalendarDate(new Date()));
   const slots = await Promise.all(databaseSlots.map(async (slot) => {
     const bookedCount = await prisma.token.count({
       where: { slotId: slot.id, status: { in: ['REQUESTED', 'ACCEPTED'] } }
@@ -513,6 +617,113 @@ app.get('/api/v1/doctors/:doctorId/availability', requireAuth, requireRole(Role.
       slots
     }
   });
+}));
+
+app.post('/api/v1/doctors/me/availability', requireAuth, requireRole(Role.DOCTOR), requireVerified, asyncHandler(async (req, res, next) => {
+  const parsed = availabilitySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: 'Provide a date, ISO startTime/endTime with timezone, slotMinutes (5-240), and capacity (1-100)'
+    });
+  }
+  const auth = req.auth;
+  if (!auth) {
+    return res.status(401).json({ success: false, error: 'Authentication required' });
+  }
+
+  const date = new Date(`${parsed.data.date}T00:00:00.000Z`);
+  const startTime = new Date(parsed.data.startTime);
+  const endTime = new Date(parsed.data.endTime);
+  const durationMs = endTime.getTime() - startTime.getTime();
+  const slotLengthMs = parsed.data.slotMinutes * 60_000;
+  if (Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== parsed.data.date ||
+    parsed.data.startTime.slice(0, 10) !== parsed.data.date ||
+    parsed.data.endTime.slice(0, 10) !== parsed.data.date ||
+    startTime.getTime() <= Date.now() ||
+    startTime.getUTCSeconds() !== 0 || startTime.getUTCMilliseconds() !== 0 ||
+    endTime.getUTCSeconds() !== 0 || endTime.getUTCMilliseconds() !== 0 ||
+    durationMs <= 0 || durationMs > 24 * 60 * 60 * 1000 || durationMs % slotLengthMs !== 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'Availability must be future, within one calendar day, and evenly divisible into slotMinutes'
+    });
+  }
+
+  const doctor = await withDatabaseRetry(() => prisma.doctor.findFirst({
+    where: {
+      userId: auth.userId,
+      verificationStatus: VerificationStatus.VERIFIED,
+      clinic: { verificationStatus: VerificationStatus.VERIFIED }
+    },
+    select: { id: true, clinicId: true }
+  }));
+  if (!doctor) {
+    return res.status(404).json({ success: false, error: 'Verified doctor profile not found' });
+  }
+
+  const slotRows: Array<Prisma.SlotCreateManyInput & { id: string; startTime: Date; endTime: Date; capacity: number }> = [];
+  for (let start = startTime.getTime(); start < endTime.getTime(); start += slotLengthMs) {
+    slotRows.push({
+      id: randomUUID(),
+      doctorId: doctor.id,
+      clinicId: doctor.clinicId,
+      date,
+      startTime: new Date(start),
+      endTime: new Date(start + slotLengthMs),
+      capacity: parsed.data.capacity
+    });
+  }
+
+  try {
+    const result = await withDatabaseRetry(() => prisma.$transaction(async (transaction) => {
+      const overlaps = await transaction.slot.findMany({
+        where: {
+          doctorId: doctor.id,
+          date,
+          startTime: { lt: endTime },
+          endTime: { gt: startTime }
+        },
+        select: { id: true },
+        take: 1
+      });
+      if (overlaps.length > 0) {
+        return { conflict: true as const };
+      }
+
+      const queue = await ensureDoctorQueue(transaction, doctor.id, doctor.clinicId, date);
+      const created = await transaction.slot.createMany({ data: slotRows });
+      if (created.count !== slotRows.length) {
+        throw new Error('Not all availability slots were created');
+      }
+      return { conflict: false as const, queueId: queue.id };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 }));
+
+    if (result.conflict) {
+      return res.status(409).json({ success: false, error: 'Availability overlaps existing slots' });
+    }
+    return res.status(201).json({
+      success: true,
+      data: {
+        doctorId: doctor.id,
+        queueId: result.queueId,
+        date: parsed.data.date,
+        slots: slotRows.map((slot) => ({
+          id: slot.id,
+          startTime: slot.startTime.toISOString(),
+          endTime: slot.endTime.toISOString(),
+          capacity: slot.capacity
+        }))
+      }
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError &&
+      (error.code === 'P2002' || error.code === 'P2034')) {
+      return res.status(409).json({ success: false, error: 'Availability conflicted with another update; retry the request' });
+    }
+    return next(error);
+  }
 }));
 
 // 3. Create a booking request (or an accepted booking for auto-accept clinics)
@@ -576,6 +787,72 @@ app.post('/api/v1/bookings', requireAuth, requireRole(Role.PATIENT), async (req,
     return next(error);
   }
 });
+
+app.get('/api/v1/bookings/me', requireAuth, requireRole(Role.PATIENT), asyncHandler(async (req, res) => {
+  const auth = req.auth;
+  if (!auth) {
+    return res.status(401).json({ success: false, error: 'Authentication required' });
+  }
+  const bookings = await withDatabaseRetry(() => prisma.token.findMany({
+    where: { patientId: auth.userId },
+    select: {
+      id: true,
+      doctorId: true,
+      queueId: true,
+      slotId: true,
+      type: true,
+      number: true,
+      concern: true,
+      specialty: true,
+      status: true,
+      createdAt: true,
+      acceptedAt: true,
+      calledAt: true,
+      completedAt: true,
+      rejectionReason: true,
+      doctor: {
+        select: {
+          specialty: true,
+          user: { select: { name: true } },
+          clinic: { select: { id: true, name: true } }
+        }
+      },
+      slot: { select: { startTime: true, endTime: true } }
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]
+  }));
+  return res.json({
+    success: true,
+    data: bookings.map((booking) => {
+      const displayCode = booking.number === null
+        ? null
+        : formatQueueToken(booking.type, booking.number);
+      return {
+        id: booking.id,
+        doctorId: booking.doctorId,
+        doctorName: booking.doctor.user.name,
+        clinicId: booking.doctor.clinic.id,
+        clinicName: booking.doctor.clinic.name,
+        queueId: booking.queueId,
+        slotId: booking.slotId,
+        slotStartsAt: booking.slot?.startTime.toISOString(),
+        slotEndsAt: booking.slot?.endTime.toISOString(),
+        type: booking.type,
+        number: booking.number,
+        token: displayCode,
+        displayCode,
+        concern: booking.concern,
+        specialty: booking.specialty ?? booking.doctor.specialty,
+        status: booking.status,
+        createdAt: booking.createdAt.toISOString(),
+        acceptedAt: booking.acceptedAt?.toISOString(),
+        calledAt: booking.calledAt?.toISOString(),
+        completedAt: booking.completedAt?.toISOString(),
+        rejectionReason: booking.rejectionReason
+      };
+    })
+  });
+}));
 
 app.get('/api/v1/requests', requireAuth, requireRole(Role.DOCTOR, Role.RECEPTIONIST), requireVerified, asyncHandler(async (req, res) => {
   const doctorId = typeof req.query.doctorId === 'string' ? req.query.doctorId : '';
@@ -924,7 +1201,13 @@ app.use((error: unknown, _req: express.Request, res: express.Response, next: exp
   return res.status(500).json({ error: 'Internal server error', requestId: res.locals.requestId });
 });
 
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT ?? 5000);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error('PORT must be an integer between 1 and 65535');
+}
 httpServer.listen(PORT, () => {
   console.log(`MediQueue Backend API & Socket.IO server running on port ${PORT}`);
+  void backfillVerifiedDoctorQueues().catch((error: unknown) => {
+    console.error('[queue-backfill] Failed to backfill verified doctor queues', error);
+  });
 });

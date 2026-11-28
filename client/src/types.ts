@@ -36,6 +36,7 @@ export interface QueueEntry {
   patientPhone?: string;
   bookingId?: string;
   token: string;
+  displayCode?: string;
   entryType: 'BOOKED' | 'WALK_IN';
   position: number;
   status: 'WAITING' | 'CALLED' | 'IN_PROGRESS' | 'SKIPPED' | 'COMPLETED' | 'CANCELLED';
@@ -65,6 +66,7 @@ export interface QueueSnapshot {
   entries: QueueEntry[];
   patientEntry?: {
     token: string;
+    displayCode?: string;
     status: 'WAITING' | 'CALLED' | 'IN_PROGRESS' | 'SKIPPED' | 'COMPLETED' | 'CANCELLED';
     position: number;
     patientsAhead: number;

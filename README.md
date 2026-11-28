@@ -87,6 +87,39 @@ npm run dev
 npm run dev
 ```
 
+## 🚀 Deploy to Render
+
+Deploy the backend as a **Web Service** and the Vite client as a separate **Static Site**.
+
+### Backend Web Service
+
+- **Root Directory:** `server`
+- **Build Command:** `npm ci --include=dev && npm run prisma:generate && npm run build`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/health`
+
+Set these environment variables on the Web Service:
+
+- `DATABASE_URL`: PostgreSQL connection string; use the provider's pooled connection string when applicable.
+- `JWT_SECRET`: unique, random secret of at least 32 characters.
+- `DEMO_MODE`: `false`
+- `CORS_ORIGINS`: comma-separated allowed browser origins, for example `https://mediqueue-ui.onrender.com`. Use origins only, with no path or trailing slash. Requests without an `Origin` header are allowed.
+- `AUTH_RATE_LIMIT_WINDOW_MS` / `AUTH_RATE_LIMIT_MAX`: defaults to 60,000 ms and 10 attempts per IP; successful and failed auth requests count together.
+- `PUBLIC_RATE_LIMIT_WINDOW_MS` / `PUBLIC_RATE_LIMIT_MAX`: defaults to 60,000 ms and 300 requests per IP.
+- `PORT`: Render supplies this automatically.
+
+Apply database migrations with `npx prisma migrate deploy` before releasing a migration-dependent version. Do not use `prisma migrate dev` against production.
+
+### Frontend Static Site
+
+- **Root Directory:** `client`
+- **Build Command:** `npm ci --include=dev && npm run build`
+- **Publish Directory:** `dist`
+- Set `VITE_API_URL` to the backend origin, for example `https://mediqueue-api.onrender.com` (do not append `/api/v1`).
+- Add the frontend's exact Render origin to the backend's `CORS_ORIGINS`.
+
+The root `npm run build` builds both `client/dist` and `server/dist`; root `npm start` runs the built backend. The backend package's own `npm start` also runs `server/dist/server.js`.
+
 ---
 
 ## 🔐 Authentication API (demo)
@@ -100,9 +133,9 @@ The backend exposes patient OTP login and separate staff/admin password login un
 
 Set a unique, random `JWT_SECRET` of at least 32 characters in `server/.env`; the server refuses to start with a missing or placeholder secret. For local demos only, set `DEMO_MODE=true`; this enables the fixed patient OTP `123456` and seeded staff password `password123`. The admin email is `admin@mediqueue.local`; other seed emails are listed in `server/prisma/seed.ts`. With `DEMO_MODE=false`, the mock OTP and seeded password are rejected, and seeding removes demo password hashes.
 
-Protected doctor discovery, booking, queue REST endpoints, and Socket.IO queue rooms require a valid session and role. Patient snapshots omit other patients' identifying details. Clinics, doctors, slots, queues, and tokens are persisted in PostgreSQL through Prisma. Booking capacity checks, request decisions, token assignment, and queue actions use database transactions.
+Public clinic and doctor discovery is rate limited and returns verified doctors in verified clinics only. Availability, booking, queue REST endpoints, and Socket.IO queue rooms require a valid session and role. Patient snapshots omit other patients' identifying details. Clinics, doctors, slots, queues, and tokens are persisted in PostgreSQL through Prisma. Booking capacity checks, request decisions, token assignment, and queue actions use database transactions.
 
-Patient booking uses `GET /api/v1/clinics?specialty=`, `GET /api/v1/doctors?name=&specialty=`, and `POST /api/v1/bookings`. Clinics default to `autoAccept=true`, which assigns a token immediately; with `autoAccept=false`, the booking remains `REQUESTED` until a verified doctor or receptionist accepts or rejects it. Requests and token updates are delivered over authenticated Socket.IO rooms. Staff use `GET /api/v1/requests?doctorId=`, `POST /api/v1/requests/:id/accept`, and `POST /api/v1/requests/:id/reject`.
+Patient booking uses public `GET /api/v1/clinics?specialty=&city=`, `GET /api/v1/doctors?name=&specialty=&clinicId=&city=`, and `GET /api/v1/doctors/:doctorId` discovery, then authenticated `POST /api/v1/bookings`; patients can list their bookings with `GET /api/v1/bookings/me`. Clinics default to `autoAccept=true`, which assigns a token immediately; with `autoAccept=false`, the booking remains `REQUESTED` until a verified doctor or receptionist accepts or rejects it. Requests and token updates are delivered over authenticated Socket.IO rooms. Staff use `GET /api/v1/requests?doctorId=`, `POST /api/v1/requests/:id/accept`, and `POST /api/v1/requests/:id/reject`.
 
 For Supabase, set `DATABASE_URL` to the shared **Session Pooler** URI (port `5432`), not the direct database URI. The Prisma singleton applies `connection_limit=5`, `pool_timeout=30`, and `connect_timeout=30`. `GET /health` checks the database with `SELECT 1` and returns `503` if it is unavailable.
 

@@ -69,6 +69,7 @@ export interface QueueEntry {
   patientPhone?: string;
   bookingId?: string;
   token: string;
+  displayCode: string;
   entryType: EntryType;
   position: number;
   status: EntryStatus;
@@ -110,6 +111,7 @@ export interface QueueSnapshot {
   entries: QueueEntry[];
   patientEntry?: {
     token: string;
+    displayCode: string;
     status: EntryStatus;
     position: number;
     patientsAhead: number;
