@@ -25,7 +25,9 @@ export const SignInPage: React.FC = () => {
   const [mode, setMode] = useState<AuthMode>(
     navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in'
   );
-  const [role, setSelectedRole] = useState<Role>('PATIENT');
+  const [role, setSelectedRole] = useState<Role>(
+    navigationMeta?.role === 'DOCTOR' ? 'DOCTOR' : 'PATIENT'
+  );
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -37,6 +39,12 @@ export const SignInPage: React.FC = () => {
 
   useEffect(() => {
     setMode(navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in');
+  }, [navigationMeta]);
+
+  useEffect(() => {
+    if (navigationMeta?.role === 'DOCTOR' || navigationMeta?.role === 'PATIENT') {
+      setSelectedRole(navigationMeta.role);
+    }
   }, [navigationMeta]);
 
   const practiceOptions: { id: PracticeType; label: string; description: string; icon: React.ReactNode }[] = [

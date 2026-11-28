@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Doctor, Slot, QueueEntry, QueueEventLog, Role, QueueState } from '../types/queue';
 import { INITIAL_DOCTORS, INITIAL_SLOTS, INITIAL_QUEUE_ENTRIES } from '../data/mockData';
 
@@ -134,6 +134,10 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [activePage, setActivePage] = useState<PageId>('home');
   const [navigationMeta, setNavigationMeta] = useState<any>(null);
   const [authStage, setAuthStageState] = useState<AuthStage>(getInitialAuthStage);
+  const roleRef = useRef(role);
+  const authStageRef = useRef(authStage);
+  roleRef.current = role;
+  authStageRef.current = authStage;
 
   const [doctors, setDoctors] = useState<Doctor[]>(INITIAL_DOCTORS);
   const [selectedDoctorId, setSelectedDoctorIdState] = useState<string>('doc-1');
@@ -221,12 +225,27 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const navigateTo = useCallback((page: PageId, meta?: any) => {
+    const requiredRole =
+      page === 'doctors' || page === 'live-queue' || page === 'my-tokens'
+        ? 'PATIENT'
+        : page === 'doctor-dashboard' || page === 'receptionist'
+          ? 'DOCTOR'
+          : null;
+
+    if (requiredRole && (authStageRef.current !== 'signed-in' || roleRef.current !== requiredRole)) {
+      setActivePage('sign-in');
+      setNavigationMeta({ mode: 'sign-in', role: requiredRole });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     setActivePage(page);
     setNavigationMeta(meta ?? null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const setAuthStage = useCallback((stage: AuthStage) => {
+    authStageRef.current = stage;
     setAuthStageState(stage);
     try {
       localStorage.setItem(AUTH_STORAGE_KEY, stage);
@@ -235,15 +254,28 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  const navigateWithAuth = useCallback((page: PageId) => {
-    navigateTo('sign-in', { mode: authStage === 'guest' ? 'sign-up' : 'sign-in' });
-  }, [authStage, navigateTo]);
-
   const goToDoctors = useCallback(() => {
-    navigateWithAuth('doctors');
-  }, [navigateWithAuth]);
+    navigateTo('doctors');
+  }, [navigateTo]);
+
+  const navigateWithAuth = useCallback((page: PageId) => {
+    const isRoleGatedPage =
+      page === 'doctors' || page === 'live-queue' || page === 'my-tokens' ||
+      page === 'doctor-dashboard' || page === 'receptionist';
+
+    if (isRoleGatedPage || page === 'home' || page === 'waiting-room-tv') {
+      navigateTo(page);
+      return;
+    }
+
+    navigateTo('sign-in', {
+      mode: authStageRef.current === 'guest' ? 'sign-up' : 'sign-in',
+      role: 'PATIENT',
+    });
+  }, [navigateTo]);
 
   const setRole = useCallback((newRole: Role) => {
+    roleRef.current = newRole;
     setRoleState(newRole);
     if (newRole === 'DOCTOR') {
       setActivePage('doctor-dashboard');
