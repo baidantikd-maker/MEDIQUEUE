@@ -101,7 +101,7 @@ const FeatureSection: React.FC<FeatureSectionProps> = ({
 };
 
 export const LandingPage: React.FC = () => {
-  const { navigateTo, userActiveEntry } = useQueue();
+  const { navigateTo, userActiveEntry, goToDoctors } = useQueue();
 
   const token = userActiveEntry?.token ?? 'A-024';
   const position = userActiveEntry?.position || 3;
@@ -160,7 +160,7 @@ export const LandingPage: React.FC = () => {
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <button
-                onClick={() => navigateTo('doctors')}
+                onClick={goToDoctors}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold shadow-lg shadow-emerald-900/30 transition-all hover:-translate-y-0.5 hover:shadow-xl"
               >
                 Find a Doctor
@@ -586,7 +586,7 @@ export const LandingPage: React.FC = () => {
             </div>
             <div className="flex flex-wrap gap-3">
               <button
-                onClick={() => navigateTo('doctors')}
+                onClick={goToDoctors}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white text-emerald-700 text-sm font-bold shadow-sm hover:bg-emerald-50 transition-colors"
               >
                 Find Doctors

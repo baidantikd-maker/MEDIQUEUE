@@ -10,7 +10,6 @@ import {
   Ticket, 
   Stethoscope, 
   ShieldCheck,
-  RefreshCw,
   LogIn,
   Home
 } from 'lucide-react';
@@ -20,9 +19,8 @@ export const Navbar: React.FC = () => {
     role, 
     activePage, 
     navigateTo, 
-    userActiveEntry, 
-    isReconnecting,
-    queueState
+    userActiveEntry,
+    goToDoctors
   } = useQueue();
 
   const navLinks: { id: PageId; label: string; icon: React.ReactNode; badge?: string }[] = [
@@ -42,40 +40,6 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      {/* Top Banner: Emergency & Real-time Sync Status */}
-      <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 flex items-center justify-between border-b border-slate-800">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-            LIVE QUEUE ENGINE
-          </span>
-          <span className="hidden sm:inline text-slate-400">
-            CareWell Super Specialty Clinic · Salt Lake Sector V
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {queueState === 'PAUSED' && (
-            <span className="bg-amber-500/20 text-amber-300 text-[11px] px-2 py-0.5 rounded border border-amber-500/40 font-medium">
-              Queue Paused
-            </span>
-          )}
-          <div className="flex items-center gap-1.5 text-slate-300 text-[11px]">
-            {isReconnecting ? (
-              <span className="flex items-center gap-1 text-amber-400">
-                <RefreshCw className="w-3 h-3 animate-spin" />
-                Syncing snapshot...
-              </span>
-            ) : (
-              <span className="flex items-center gap-1 text-emerald-400 font-mono">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                Socket.IO: &lt;100ms
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* Main Navigation Header */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -111,7 +75,7 @@ export const Navbar: React.FC = () => {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => navigateTo(item.id)}
+                    onClick={() => (item.id === 'doctors' ? goToDoctors() : navigateTo(item.id))}
                     className={`relative px-3.5 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
                       isActive
                         ? 'text-emerald-700 bg-emerald-50/80 shadow-xs'
@@ -181,7 +145,7 @@ export const Navbar: React.FC = () => {
           return (
             <button
               key={item.id}
-              onClick={() => navigateTo(item.id)}
+              onClick={() => (item.id === 'doctors' ? goToDoctors() : navigateTo(item.id))}
               className={`flex flex-col items-center py-1.5 px-2 rounded-lg text-[10px] font-medium transition-colors ${
                 isActive ? 'text-emerald-600 font-bold' : 'text-slate-500 hover:text-slate-800'
               }`}

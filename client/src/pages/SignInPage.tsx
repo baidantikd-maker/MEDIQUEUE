@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQueue } from '../context/QueueContext';
 import { Role } from '../types/queue';
 import {
@@ -21,8 +21,10 @@ type AuthMode = 'sign-in' | 'sign-up';
 type PracticeType = 'hospital' | 'clinic' | 'both';
 
 export const SignInPage: React.FC = () => {
-  const { setRole, navigateTo, showToast } = useQueue();
-  const [mode, setMode] = useState<AuthMode>('sign-in');
+  const { setRole, navigateTo, showToast, navigationMeta, setAuthStage } = useQueue();
+  const [mode, setMode] = useState<AuthMode>(
+    navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in'
+  );
   const [role, setSelectedRole] = useState<Role>('PATIENT');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -31,6 +33,10 @@ export const SignInPage: React.FC = () => {
   const [practiceType, setPracticeType] = useState<PracticeType | null>(null);
   const [hospitalName, setHospitalName] = useState('');
   const [clinicName, setClinicName] = useState('');
+
+  useEffect(() => {
+    setMode(navigationMeta?.mode === 'sign-up' ? 'sign-up' : 'sign-in');
+  }, [navigationMeta]);
 
   const practiceOptions: { id: PracticeType; label: string; description: string; icon: React.ReactNode }[] = [
     {
@@ -78,9 +84,16 @@ export const SignInPage: React.FC = () => {
       );
       return;
     }
+    if (mode === 'sign-up') {
+      setAuthStage('registered');
+      showToast('Account created', 'Please sign in to continue.', 'success');
+      navigateTo('sign-in', { mode: 'sign-in' });
+      return;
+    }
+    setAuthStage('signed-in');
     setRole(role);
     showToast(
-      mode === 'sign-in' ? 'Signed in successfully' : 'Account created',
+      'Signed in successfully',
       role === 'DOCTOR'
         ? 'Your consultation dashboard is ready.'
         : 'You can now find doctors and reserve a slot.',
