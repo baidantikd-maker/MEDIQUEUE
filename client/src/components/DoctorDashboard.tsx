@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useQueueSocket } from '../hooks/useQueueSocket';
+import { apiRequest } from '../lib/api';
+import { BookingRequestsPanel } from './BookingRequestsPanel';
 import { 
   Play, 
   Pause, 
@@ -12,8 +14,7 @@ import {
   Stethoscope
 } from 'lucide-react';
 
-export const DoctorDashboard: React.FC = () => {
-  const queueId = 'queue-doc-1';
+export const DoctorDashboard: React.FC<{ queueId?: string }> = ({ queueId = 'queue-doc-1' }) => {
   const { snapshot, isConnected } = useQueueSocket(queueId);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,15 +28,14 @@ export const DoctorDashboard: React.FC = () => {
     try {
       setActionLoading(true);
       setError(null);
-      const res = await fetch(`http://localhost:5000/api/v1/queues/${queueId}/call-next`, {
+      const data = await apiRequest<{ success: boolean; error?: string }>(`/api/v1/queues/${queueId}/call-next`, {
         method: 'POST'
       });
-      const data = await res.json();
       if (!data.success) {
-        setError(data.error);
+        setError(data.error ?? 'Failed to call next patient');
       }
     } catch (err) {
-      setError('Failed to call next patient');
+      setError(err instanceof Error ? err.message : 'Failed to call next patient');
     } finally {
       setActionLoading(false);
     }
@@ -44,11 +44,11 @@ export const DoctorDashboard: React.FC = () => {
   const handleStartConsultation = async (entryId: string) => {
     try {
       setActionLoading(true);
-      await fetch(`http://localhost:5000/api/v1/queues/${queueId}/entries/${entryId}/start`, {
+      await apiRequest(`/api/v1/queues/${queueId}/entries/${entryId}/start`, {
         method: 'POST'
       });
-    } catch (err) {
-      console.error(err);
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Failed to start consultation');
     } finally {
       setActionLoading(false);
     }
@@ -57,11 +57,11 @@ export const DoctorDashboard: React.FC = () => {
   const handleComplete = async (entryId: string) => {
     try {
       setActionLoading(true);
-      await fetch(`http://localhost:5000/api/v1/queues/${queueId}/entries/${entryId}/complete`, {
+      await apiRequest(`/api/v1/queues/${queueId}/entries/${entryId}/complete`, {
         method: 'POST'
       });
-    } catch (err) {
-      console.error(err);
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Failed to complete consultation');
     } finally {
       setActionLoading(false);
     }
@@ -70,11 +70,11 @@ export const DoctorDashboard: React.FC = () => {
   const handleSkip = async (entryId: string) => {
     try {
       setActionLoading(true);
-      await fetch(`http://localhost:5000/api/v1/queues/${queueId}/entries/${entryId}/skip`, {
+      await apiRequest(`/api/v1/queues/${queueId}/entries/${entryId}/skip`, {
         method: 'POST'
       });
-    } catch (err) {
-      console.error(err);
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Failed to skip patient');
     } finally {
       setActionLoading(false);
     }
@@ -83,13 +83,12 @@ export const DoctorDashboard: React.FC = () => {
   const handleTogglePause = async () => {
     try {
       setActionLoading(true);
-      await fetch(`http://localhost:5000/api/v1/queues/${queueId}/pause`, {
+      await apiRequest(`/api/v1/queues/${queueId}/pause`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paused: !isPaused })
       });
-    } catch (err) {
-      console.error(err);
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Failed to update queue status');
     } finally {
       setActionLoading(false);
     }
@@ -97,6 +96,8 @@ export const DoctorDashboard: React.FC = () => {
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
+      <BookingRequestsPanel doctorId={snapshot?.doctor.id} />
+
       {/* Top Header Card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
@@ -105,7 +106,7 @@ export const DoctorDashboard: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-2xl font-bold text-slate-900">Dr. Debolina Sen</h2>
+              <h2 className="text-2xl font-bold text-slate-900">{snapshot?.doctor.name ?? 'Clinic queue'}</h2>
               <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase ${
                 isPaused ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
               }`}>
@@ -113,7 +114,7 @@ export const DoctorDashboard: React.FC = () => {
               </span>
             </div>
             <p className="text-slate-500 text-sm">
-              Cardiology & Internal Medicine • Cabin 102 • Apollo City Clinic
+              {snapshot?.doctor.specialization} • {snapshot?.doctor.roomNumber} • {snapshot?.clinic.name}
             </p>
           </div>
         </div>

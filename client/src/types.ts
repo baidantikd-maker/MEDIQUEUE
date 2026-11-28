@@ -1,4 +1,4 @@
-export type Role = 'PATIENT' | 'DOCTOR' | 'RECEPTIONIST';
+export type Role = 'PATIENT' | 'DOCTOR' | 'RECEPTIONIST' | 'ADMIN';
 
 export interface DoctorProfile {
   id: string;

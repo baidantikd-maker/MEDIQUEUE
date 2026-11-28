@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useQueueSocket } from '../hooks/useQueueSocket';
 import { UserPlus, Ticket, Users, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
+import { apiRequest } from '../lib/api';
+import { BookingRequestsPanel } from './BookingRequestsPanel';
 
-export const ReceptionistView: React.FC = () => {
-  const queueId = 'queue-doc-1';
+export const ReceptionistView: React.FC<{ queueId?: string }> = ({ queueId = 'queue-doc-1' }) => {
   const { snapshot } = useQueueSocket(queueId);
 
   const [patientName, setPatientName] = useState('');
@@ -19,22 +20,20 @@ export const ReceptionistView: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch(`http://localhost:5000/api/v1/queues/${queueId}/walk-ins`, {
+      const data = await apiRequest<{ success: boolean; entry: { token: string }; error?: string }>(`/api/v1/queues/${queueId}/walk-ins`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ patientName, patientPhone })
       });
 
-      const data = await res.json();
       if (data.success) {
         setLastIssuedToken(data.entry.token);
         setPatientName('');
         setPatientPhone('');
       } else {
-        setError(data.error);
+        setError(data.error ?? 'Failed to issue walk-in token');
       }
-    } catch (err) {
-      setError('Failed to issue walk-in token');
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Failed to issue walk-in token');
     } finally {
       setLoading(false);
     }
@@ -42,6 +41,8 @@ export const ReceptionistView: React.FC = () => {
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
+      <BookingRequestsPanel doctorId={snapshot?.doctor.id} />
+
       {/* Front Desk Header */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
