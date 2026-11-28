@@ -334,58 +334,79 @@ export const PeekDrawerSlider = forwardRef<HTMLDivElement, PeekDrawerSliderProps
       [instagramLink, dribbbleLink, xLink, linkedInLink, youTubeLink]
     );
 
-    const renderRow = (row: NavRow, index: number) => (
-      <motion.a
-        key={`${row.label}-${index}`}
-        href={row.href || undefined}
-        onClick={(event) => handleLinkClick(row.href, event)}
-        onMouseEnter={() => setHoveredLink(index)}
-        onMouseLeave={() => setHoveredLink((cur) => (cur === index ? null : cur))}
-        onFocus={() => setHoveredLink(index)}
-        onBlur={() => setHoveredLink((cur) => (cur === index ? null : cur))}
-        className="pds-link"
-        data-highlight={true}
-        data-framer-name={`Row_${index + 1}`}
-        style={{
-          alignContent: 'center',
-          alignItems: 'center',
-          display: 'flex',
-          flex: 'none',
-          flexDirection: 'row',
-          flexWrap: 'nowrap',
-          gap: 0,
-          height: 38,
-          justifyContent: 'flex-start',
-          padding: 0,
-          position: 'relative',
-          width: '100%',
-          color: primaryLinkColor,
-          opacity: hoveredLink === null || hoveredLink === index ? 1 : 0.3,
-          transition: `opacity ${HOVER_DURATION_S}s`,
-          transitionTimingFunction: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
-        }}
-      >
-        <span
+    const renderRow = (row: NavRow, index: number) => {
+      const isHovered = hoveredLink === index;
+      const isDimmed = hoveredLink !== null && !isHovered;
+      const lineWidth = hoveredLink === null ? 12 : isHovered ? 24 : 18;
+
+      return (
+        <motion.a
+          key={`${row.label}-${index}`}
+          href={row.href || undefined}
+          onClick={(event) => handleLinkClick(row.href, event)}
+          onMouseEnter={() => setHoveredLink(index)}
+          onMouseLeave={() => setHoveredLink((cur) => (cur === index ? null : cur))}
+          onFocus={() => setHoveredLink(index)}
+          onBlur={() => setHoveredLink((cur) => (cur === index ? null : cur))}
+          className="pds-link"
+          data-highlight={true}
+          data-framer-name={`Row_${index + 1}`}
+          animate={{
+            color: isHovered ? '#FFFFFF' : primaryLinkColor,
+            opacity: isDimmed ? 0.3 : 1,
+          }}
+          transition={{ duration: HOVER_DURATION_S, ease: 'easeOut' }}
           style={{
-            flex: '1 0 0px',
-            height: 'auto',
+            alignContent: 'center',
+            alignItems: 'center',
+            display: 'flex',
+            flex: 'none',
+            flexDirection: 'row',
+            flexWrap: 'nowrap',
+            gap: 12,
+            height: 38,
+            justifyContent: 'flex-start',
+            padding: 0,
             position: 'relative',
-            userSelect: 'none',
-            whiteSpace: 'pre-wrap',
-            width: 1,
-            wordBreak: 'break-word',
-            wordWrap: 'break-word',
-            fontFamily: FONT_FAMILY,
-            fontSize: 22,
-            fontWeight: 600,
-            letterSpacing: -0.44,
-            lineHeight: '32px',
+            width: '100%',
           }}
         >
-          {row.label}
-        </span>
-      </motion.a>
-    );
+          <motion.span
+            aria-hidden="true"
+            animate={{
+              width: lineWidth,
+              opacity: isHovered ? 1 : isDimmed ? 0.35 : 0.55,
+            }}
+            transition={transitionDrawer}
+            style={{
+              backgroundColor: primaryLinkColor,
+              borderRadius: 2,
+              flex: 'none',
+              height: 3,
+            }}
+          />
+          <span
+            style={{
+              flex: '1 0 0px',
+              height: 'auto',
+              position: 'relative',
+              userSelect: 'none',
+              whiteSpace: 'pre-wrap',
+              width: 1,
+              wordBreak: 'break-word',
+              wordWrap: 'break-word',
+              fontFamily: FONT_FAMILY,
+              fontSize: 22,
+              fontWeight: 600,
+              letterSpacing: -0.44,
+              lineHeight: '32px',
+            }}
+          >
+            {row.label}
+          </span>
+        </motion.a>
+      );
+    };
 
     /* Portal overlay: backdrop + drawer (fixed to viewport) */
     const overlay =

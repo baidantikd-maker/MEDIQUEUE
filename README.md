@@ -20,6 +20,7 @@ MediQueue eliminates waiting room anxiety and overcrowding through a live, event
 - **Frontend:** React 19, Vite, TypeScript, Tailwind CSS v4, Lucide React icons, Socket.IO Client.
 - **Backend:** Node.js, Express.js REST API (`/api/v1`), Socket.IO Gateway.
 - **Database Architecture:** PostgreSQL Schema (Prisma ORM) with atomic capacity locking and queue persistence.
+- **AI Assistant:** OpenAI Chat Completions via a server-only proxy (`POST /api/v1/chat`) with a floating chat widget.
 
 ---
 
@@ -69,6 +70,17 @@ npm run dev
 
 The root npm workspaces install both the Vite client and API server dependencies.
 For a frontend-only session, use `npm run client` from the root after installing.
+
+### AI chatbot setup
+Add a provider key to `MEDIQUEUE/.env` or `MEDIQUEUE/.env.local` (or `server/.env`) — never in client code:
+
+```env
+LLM_PROVIDER=claude
+ANTHROPIC_API_KEY=sk-ant-your-claude-api-key
+CLAUDE_MODEL=claude-sonnet-5-5
+```
+
+Groq, Gemini and OpenAI are also supported via `LLM_PROVIDER=groq` / `gemini` / `openai` with their matching key and model variables. If no provider is set, the server auto-detects the key type from `sk-ant-` (Claude), `gsk_` (Groq) or `sk-` (OpenAI). The key is read only by the Express server; the browser calls `/api/v1/chat` and never sees it. Env files are gitignored.
 
 ---
 
