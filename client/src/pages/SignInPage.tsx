@@ -400,6 +400,24 @@ export const SignInPage: React.FC = () => {
                   <span className="text-[11px] text-slate-400 font-medium">Select an option</span>
                 </div>
 
+                <div className="mb-3.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                    Specialization / Branch <span className="text-emerald-600">*</span>
+                  </label>
+                  <select
+                    name="specialization"
+                    required
+                    value={specialization}
+                    onChange={(e) => setSpecialization(e.target.value)}
+                    className="w-full px-4 py-3 bg-white border-2 border-emerald-200 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="">Select your medical specialization</option>
+                    {specializationOptions.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label="Practise">
                   {practiceOptions.map((option) => {
                     const isSelected = practiceType === option.id;
@@ -459,23 +477,6 @@ export const SignInPage: React.FC = () => {
                     placeholder="e.g. MED/2019/12345"
                     className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
-                </div>
-
-                <div className="mt-3.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
-                    Specialization / Branch <span className="text-emerald-600">*</span>
-                  </label>
-                  <select
-                    required
-                    value={specialization}
-                    onChange={(e) => setSpecialization(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="">Select your specialization</option>
-                    {specializationOptions.map((option) => (
-                      <option key={option} value={option}>{option}</option>
-                    ))}
-                  </select>
                 </div>
 
                 {(practiceType === 'hospital' || practiceType === 'both') && (
