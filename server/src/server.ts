@@ -20,13 +20,17 @@ assertAuthConfiguration();
 const app = express();
 const httpServer = createServer(app);
 const allowedOrigins = new Set(
-  (process.env.CORS_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean)
+  (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, ''))
+    .filter(Boolean)
 );
+console.log('CORS allowed origins:', [...allowedOrigins]);
 const corsOptions: CorsOptions = {
   origin(origin, callback) {
     callback(null, !origin || allowedOrigins.has(origin));
   },
-  methods: ['GET', 'POST', 'OPTIONS']
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 };
 function positiveIntegerEnv(name: string, defaultValue: number): number {
   const configuredValue = process.env[name];
