@@ -1,0 +1,164 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  PATIENT
+  DOCTOR
+  RECEPTIONIST
+}
+
+enum SlotStatus {
+  OPEN
+  FULL
+  CANCELLED
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum QueueStatus {
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+enum EntryType {
+  BOOKED
+  WALK_IN
+}
+
+enum EntryStatus {
+  WAITING
+  CALLED
+  IN_PROGRESS
+  SKIPPED
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id              String          @id @default(uuid())
+  name            String
+  phone           String?         @unique
+  email           String?         @unique
+  role            Role            @default(PATIENT)
+  createdAt       DateTime        @default(now())
+  patientProfile  PatientProfile?
+  doctorProfile   DoctorProfile?
+}
+
+model PatientProfile {
+  id              String          @id @default(uuid())
+  userId          String          @unique
+  user            User            @relation(fields: [userId], references: [id])
+  bookings        Booking[]
+  queueEntries    QueueEntry[]
+}
+
+model DoctorProfile {
+  id                      String             @id @default(uuid())
+  userId                  String             @unique
+  specialization          String
+  avgConsultationMinutes  Int                @default(10)
+  user                    User               @relation(fields: [userId], references: [id])
+  doctorClinics           DoctorClinic[]
+  availabilitySlots       AvailabilitySlot[]
+  queues                  Queue[]
+}
+
+model Clinic {
+  id                String             @id @default(uuid())
+  name              String
+  address           String
+  phone             String?
+  doctorClinics     DoctorClinic[]
+  availabilitySlots AvailabilitySlot[]
+  queues            Queue[]
+}
+
+model DoctorClinic {
+  id        String        @id @default(uuid())
+  doctorId  String
+  clinicId  String
+  doctor    DoctorProfile @relation(fields: [doctorId], references: [id])
+  clinic    Clinic        @relation(fields: [clinicId], references: [id])
+
+  @@unique([doctorId, clinicId])
+}
+
+model AvailabilitySlot {
+  id          String        @id @default(uuid())
+  doctorId    String
+  clinicId    String
+  startsAt    DateTime
+  endsAt      DateTime
+  capacity    Int           @default(10)
+  bookedCount Int           @default(0)
+  status      SlotStatus    @default(OPEN)
+  doctor      DoctorProfile @relation(fields: [doctorId], references: [id])
+  clinic      Clinic        @relation(fields: [clinicId], references: [id])
+  bookings    Booking[]
+}
+
+model Booking {
+  id         String           @id @default(uuid())
+  patientId  String
+  slotId     String
+  token      String           @unique
+  status     BookingStatus    @default(CONFIRMED)
+  createdAt  DateTime         @default(now())
+  patient    PatientProfile   @relation(fields: [patientId], references: [id])
+  slot       AvailabilitySlot @relation(fields: [slotId], references: [id])
+  queueEntry QueueEntry?
+}
+
+model Queue {
+  id             String        @id @default(uuid())
+  doctorId       String
+  clinicId       String
+  status         QueueStatus   @default(ACTIVE)
+  version        Int           @default(1)
+  pausedReason   String?
+  updatedAt      DateTime      @updatedAt
+  doctor         DoctorProfile @relation(fields: [doctorId], references: [id])
+  clinic         Clinic        @relation(fields: [clinicId], references: [id])
+  entries        QueueEntry[]
+}
+
+model QueueEntry {
+  id               String            @id @default(uuid())
+  queueId          String
+  patientId        String?
+  bookingId        String?           @unique
+  token            String
+  patientName      String
+  patientPhone     String?
+  entryType        EntryType         @default(BOOKED)
+  position         Int
+  status           EntryStatus       @default(WAITING)
+  joinedAt         DateTime          @default(now())
+  calledAt         DateTime?
+  completedAt      DateTime?
+  queue            Queue             @relation(fields: [queueId], references: [id])
+  patient          PatientProfile?   @relation(fields: [patientId], references: [id])
+  booking          Booking?          @relation(fields: [bookingId], references: [id])
+  notificationLogs NotificationLog[]
+}
+
+model NotificationLog {
+  id           String      @id @default(uuid())
+  queueEntryId String
+  channel      String      // "FCM" | "SMS"
+  status       String      // "SENT" | "FAILED"
+  sentAt       DateTime    @default(now())
+  queueEntry   QueueEntry  @relation(fields: [queueEntryId], references: [id])
+}
