@@ -745,7 +745,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const userActiveEntry = queueEntries.find(e => e.token === activeToken) || null;
   const userTokens = patientTokens.length > 0
-    ? patientTokens
+    ? patientTokens.map((token) => queueEntries.find((entry) => entry.token === token.token) ?? token)
     : userBookedToken
       ? queueEntries.filter(e => e.token === userBookedToken)
       : [];

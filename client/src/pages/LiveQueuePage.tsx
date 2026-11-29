@@ -2,6 +2,7 @@ import React from 'react';
 import { useQueue } from '../context/QueueContext';
 import { LiveQueueRing } from '../components/LiveQueueRing';
 import { DigitalTokenCard } from '../components/DigitalTokenCard';
+import { ConsultationCompletedCard } from '../components/ConsultationCompletedCard';
 import { 
   Activity, 
   Users, 
@@ -96,11 +97,15 @@ export const LiveQueuePage: React.FC = () => {
         <div className="lg:col-span-7 space-y-6">
           
           {userEntry ? (
-            <LiveQueueRing
-              entry={userEntry}
-              queueState={queueState}
-              roomNumber={selectedDoctor.roomNumber}
-            />
+            userEntry.status === 'COMPLETED' ? (
+              <ConsultationCompletedCard entry={userEntry} />
+            ) : (
+              <LiveQueueRing
+                entry={userEntry}
+                queueState={queueState}
+                roomNumber={selectedDoctor.roomNumber}
+              />
+            )
           ) : (
             <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
               <AlertCircle className="w-8 h-8 text-slate-400 mx-auto mb-2" />
@@ -186,7 +191,7 @@ export const LiveQueuePage: React.FC = () => {
         <div className="lg:col-span-5 space-y-6">
           
           {/* Digital Token Ticket */}
-          {userEntry && (
+          {userEntry && userEntry.status !== 'COMPLETED' && (
             <div>
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-bold text-slate-900">Your Digital Pass</h3>

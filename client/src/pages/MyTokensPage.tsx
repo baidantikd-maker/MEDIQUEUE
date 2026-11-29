@@ -2,6 +2,7 @@ import React from 'react';
 import { useQueue } from '../context/QueueContext';
 import { Ticket, Calendar, Clock, MapPin, ArrowRight, CheckCircle } from 'lucide-react';
 import { DigitalTokenCard } from '../components/DigitalTokenCard';
+import { ConsultationCompletedCard } from '../components/ConsultationCompletedCard';
 
 export const MyTokensPage: React.FC = () => {
   const { userTokens, doctors, navigateTo, goToDoctors } = useQueue();
@@ -29,6 +30,7 @@ export const MyTokensPage: React.FC = () => {
             if (!doc) return null;
             return (
               <div key={entry.id} className="space-y-4">
+                <ConsultationCompletedCard entry={entry} />
                 <DigitalTokenCard
                   entry={entry}
                   doctor={doc}

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useQueue } from '../context/QueueContext';
-import confetti from 'canvas-confetti';
 import { 
   Calendar, 
   Clock, 
@@ -23,9 +22,6 @@ export const BookingFlowPage: React.FC = () => {
     slots, 
     bookSlot, 
     navigateTo, 
-    activeToken,
-    userActiveEntry,
-    playChime
   } = useQueue();
 
   const [step, setStep] = useState<number>(1);
@@ -76,14 +72,6 @@ export const BookingFlowPage: React.FC = () => {
 
       setConfirmedEntry(entry);
       setBookingConfirmed(true);
-      playChime();
-
-      // Trigger celebration confetti
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 }
-      });
     } catch (err) {
       console.error(err);
     } finally {
@@ -157,10 +145,10 @@ export const BookingFlowPage: React.FC = () => {
           </div>
 
           <h2 className="text-3xl font-black text-slate-900">
-            Booking & Digital Token Confirmed!
+            Your booking is confirmed
           </h2>
           <p className="text-sm text-slate-600 mt-1 max-w-md mx-auto">
-            Your appointment has been registered in the live queue engine. Track real-time progress below.
+            Your appointment is registered. Keep your token to track your place in the queue.
           </p>
 
           <div className="my-8">
